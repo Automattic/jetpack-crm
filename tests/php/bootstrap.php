@@ -25,8 +25,11 @@ if ( defined( 'WP_DEV_LOCATION' ) ) {
 	}
 } elseif ( false !== getenv( 'WORDPRESS_DEVELOP_DIR' ) ) {
 	// Jetpack Monorepo environment variable defined on command line.
+	// It names either a wordpress-develop checkout or the test library itself.
+	// The test library has a tests/phpunit/ directory of its own, so only look
+	// further in when the bootstrap file is not already here.
 	$test_root = getenv( 'WORDPRESS_DEVELOP_DIR' );
-	if ( file_exists( "$test_root/tests/phpunit/" ) ) {
+	if ( ! file_exists( "$test_root/includes/bootstrap.php" ) && file_exists( "$test_root/tests/phpunit/" ) ) {
 		$test_root .= '/tests/phpunit/';
 	}
 } elseif ( file_exists( '../../../../tests/phpunit/includes/bootstrap.php' ) ) {
