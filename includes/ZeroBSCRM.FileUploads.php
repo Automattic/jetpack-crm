@@ -392,6 +392,68 @@ function zeroBSCRM_privatiseUploadedFile( $fromPath = '', $filename = '' ) {
 			return false; // couldn't - no dir to move to :)
 }
 
+/**
+ * Turns one of an object's stored file entries into a mail attachment, if it is safe to send.
+ *
+ * Objects keep their files as `array( 'file' => path, 'url' => url, 'priv' => bool )`. The path
+ * is whatever the entry says, and a mailer will attach any file it can read, so the path is
+ * only used when it is a real file inside the CRM's own storage directory (or the folder older
+ * versions used in the uploads directory). Anything else (a path outside
+ * them, a symlink or `..` that leads outside, a missing file) is left out.
+ *
+ * @param mixed  $file_entry A stored file entry.
+ * @param string $name_prefix Prefix for the attachment's name, if any.
+ * @return array|false `array( path, name )` ready for the mailer, or false.
+ */
+function jpcrm_mail_attachment_for_file_entry( $file_entry, $name_prefix = '' ) {
+
+	if ( ! is_array( $file_entry ) || empty( $file_entry['file'] ) || ! is_string( $file_entry['file'] ) ) {
+		return false;
+	}
+
+	$real_path = realpath( $file_entry['file'] );
+	if ( false === $real_path || ! is_file( $real_path ) ) {
+		return false;
+	}
+
+	$allowed_dirs = array();
+
+	$storage_dir_info = jpcrm_storage_dir_info();
+	if ( is_array( $storage_dir_info ) && ! empty( $storage_dir_info['path'] ) ) {
+		$allowed_dirs[] = $storage_dir_info['path'];
+	}
+
+	// Files stored before 5.6.0 sit in this folder of the uploads directory (a migration moves them).
+	// The rest of the uploads directory is other plugins' and the media library's.
+	$upload_dir_info = wp_upload_dir( null, false );
+	if ( is_array( $upload_dir_info ) && ! empty( $upload_dir_info['basedir'] ) ) {
+		$allowed_dirs[] = trailingslashit( $upload_dir_info['basedir'] ) . 'zbscrm-store';
+	}
+
+	$is_allowed = false;
+	foreach ( $allowed_dirs as $allowed_dir ) {
+		$real_dir = realpath( $allowed_dir );
+		// With the trailing separator, so `/storage-other/x` is not taken for being inside `/storage`.
+		if ( false !== $real_dir && 0 === strpos( $real_path, rtrim( $real_dir, '/\\' ) . DIRECTORY_SEPARATOR ) ) {
+			$is_allowed = true;
+			break;
+		}
+	}
+
+	if ( ! $is_allowed ) {
+		return false;
+	}
+
+	// We pass a two-part array so the attachment does not carry its stored name's hash prefix.
+	$filename = basename( $file_entry['file'] );
+	if ( isset( $file_entry['priv'] ) ) {
+		$filename = substr( $filename, strpos( $filename, '-' ) + 1 );
+	}
+
+	// The path that was checked, not the one the entry holds, so the file sent is the file that was checked.
+	return array( $real_path, $name_prefix . $filename );
+}
+
 function zeroBSCRM_privatisedDirCheck( $echo = false ) {
 	$storage_dir_info = jpcrm_storage_dir_info();
 

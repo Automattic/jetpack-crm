@@ -438,6 +438,7 @@ class zeroBS__Metabox_Quote extends zeroBS__Metabox {
 				$autoGenAutonumbers = true; // generate if not set :)
 				$removeEmpties      = false; // req for autoGenAutonumbers
 				$quote              = zeroBS_buildObjArr( $_POST, array(), 'zbscq_', '', $removeEmpties, ZBS_TYPE_QUOTE, $autoGenAutonumbers );
+				$quote              = jpcrm_keep_system_columns( ZBS_TYPE_QUOTE, $quoteID, $quote ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
 
 				// Use the tag-class function to retrieve any tags so we can add inline.
 				// Save tags against objid

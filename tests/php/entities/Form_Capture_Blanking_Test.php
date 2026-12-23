@@ -161,6 +161,63 @@ class Form_Capture_Blanking_Test extends JPCRM_Base_Integration_TestCase {
 	}
 
 	/**
+	 * A contact is found by an alias as well as its primary email. A submission that
+	 * names an alias must leave the primary address alone: it is the address the Client
+	 * Portal and CRM mail go by.
+	 *
+	 * @param string $style One of 'zbs_simple', 'zbs_naked', 'zbs_cgrab'.
+	 * @return void
+	 */
+	private function assert_endpoint_keeps_the_primary_email( string $style ) {
+		global $zbs;
+
+		$contact_id = $this->create_contact_with_details();
+		zeroBS_addCustomerAlias( $contact_id, 'alias.address@example.test' );
+
+		$response = $this->submit_lead_capture_form(
+			array(
+				'zbs_form_id'    => (string) $this->create_lead_capture_form( $style ),
+				'zbs_form_style' => $style,
+				'zbs_email'      => 'alias.address@example.test',
+				'zbs_fname'      => 'Alex',
+				'zbs_lname'      => 'Murphy',
+				'zbs_notes'      => 'Please get in touch.',
+			)
+		);
+
+		$this->assertSame( 'success', $response['code'], 'The endpoint rejected the submission: ' . wp_json_encode( $response ) );
+		$this->assertSame(
+			self::CONTACT_EMAIL,
+			$zbs->DAL->contacts->getContactEmail( $contact_id ), // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+			'A submission for an alias replaced the contact\'s primary email.'
+		);
+	}
+
+	/**
+	 * @testdox A submission for an alias leaves the primary email alone on a simple form.
+	 */
+	#[TestDox( 'A submission for an alias leaves the primary email alone on a simple form.' )]
+	public function test_alias_submission_keeps_the_primary_email_on_a_simple_form() {
+		$this->assert_endpoint_keeps_the_primary_email( 'zbs_simple' );
+	}
+
+	/**
+	 * @testdox A submission for an alias leaves the primary email alone on a naked form.
+	 */
+	#[TestDox( 'A submission for an alias leaves the primary email alone on a naked form.' )]
+	public function test_alias_submission_keeps_the_primary_email_on_a_naked_form() {
+		$this->assert_endpoint_keeps_the_primary_email( 'zbs_naked' );
+	}
+
+	/**
+	 * @testdox A submission for an alias leaves the primary email alone on a content grab form.
+	 */
+	#[TestDox( 'A submission for an alias leaves the primary email alone on a content grab form.' )]
+	public function test_alias_submission_keeps_the_primary_email_on_a_content_grab_form() {
+		$this->assert_endpoint_keeps_the_primary_email( 'zbs_cgrab' );
+	}
+
+	/**
 	 * Where a contact came from is recorded outside the fields, and a limited
 	 * field update used to skip it. Leaving blanks alone must not cost us the
 	 * record of the form that was filled in.

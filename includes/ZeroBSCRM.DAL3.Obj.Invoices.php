@@ -3270,7 +3270,7 @@ class zbsDAL_invoices extends zbsDAL_ObjectLayer {
 					$resArr['total'] = zeroBSCRM_formatCurrency( $invoice['total'] );
 				}
 
-				return $resArr;
+				return jpcrm_list_view_remove_sensitive_columns( $resArr, ZBS_TYPE_INVOICE, $columnsRequired ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
 
 			}
 

@@ -230,6 +230,7 @@ function jpcrm_segment_batch_export( params ) {
 		url: ajaxurl,
 		data: {
 			action: 'jpcrm_mailpoet_export_segment',
+			sec: window.zbsSegmentSEC,
 			mailpoet_id: mailpoet_id,
 			segment_id: segment_id,
 			page: page,
@@ -302,6 +303,7 @@ function jpcrm_mailpoet_retrieve_list_summary( list_name, callback, error_callba
 		url: ajaxurl,
 		data: {
 			action: 'jpcrm_mailpoet_retrieve_list_summary',
+			sec: window.zbsSegmentSEC,
 			list_name: list_name,
 			add_suffix: 1,
 		},

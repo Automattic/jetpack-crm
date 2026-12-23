@@ -89,9 +89,11 @@ class Mailpoet_Export_Segment_To_MailPoet {
 					)
 				) ) {
 
-					$language_labels['mailpoet_list_exists']        = __( 'Previously Exported', 'zero-bs-crm' );
-					$language_labels['mailpoet_list_exists_detail'] = __( 'This segment was previously exported to MailPoet. Are you sure you want to export it again?<br>(Doing so will overwrite the existing MailPoet List.)', 'zero-bs-crm' );
-					$language_labels['continue_export']             = __( 'Start Export', 'zero-bs-crm' );
+					$language_labels['mailpoet_list_exists']           = __( 'Previously Exported', 'zero-bs-crm' );
+					$language_labels['mailpoet_list_exists_detail']    = __( 'This segment was previously exported to MailPoet. Are you sure you want to export it again?<br>(Doing so will overwrite the existing MailPoet List.)', 'zero-bs-crm' );
+					$language_labels['continue_export']                = __( 'Start Export', 'zero-bs-crm' );
+					$language_labels['mailpoet_confirm_export']        = __( 'Export to MailPoet?', 'zero-bs-crm' );
+					$language_labels['mailpoet_confirm_export_detail'] = __( 'This will export the segment to a MailPoet list. Any existing MailPoet list with the same name will be overwritten.', 'zero-bs-crm' );
 
 				}
 
@@ -114,8 +116,20 @@ class Mailpoet_Export_Segment_To_MailPoet {
 
 				// Check if mailpoet_export URL param is present, and start auto-export.
 				let searchParams = new URLSearchParams(window.location.search);
+				// A link can carry the parameter (the segment list has one), and so can a page on
+				// another site, so ask before exporting rather than starting straight away.
 				if ( searchParams.has('mailpoet_export') ) {
-					jQuery( '.zbs-segment-export-mailpoet' ).click();
+					swal.fire( {
+						titleText: zeroBSCRMJS_segmentLang( 'mailpoet_confirm_export' ),
+						html: '<p>' + jpcrm.esc_html( zeroBSCRMJS_segmentLang( 'mailpoet_confirm_export_detail' ) ) + '</p>',
+						showCancelButton: true,
+						confirmButtonText: jpcrm.esc_html( zeroBSCRMJS_segmentLang( 'continue_export' ) ),
+						cancelButtonText: jpcrm.esc_html( zeroBSCRMJS_segmentLang( 'cancel' ) ),
+					} ).then( function ( result ) {
+						if ( result.value ) {
+							jQuery( '.zbs-segment-export-mailpoet' ).click();
+						}
+					} );
 				}
 
 				<?php
@@ -225,6 +239,9 @@ class Mailpoet_Export_Segment_To_MailPoet {
 			'wp_ajax_jpcrm_mailpoet_export_segment',
 			function () {
 
+				// Check nonce, as the kick-off request does.
+				check_ajax_referer( 'zbs-ajax-nonce', 'sec' );
+
 				header( 'Content-Type: application/json' );
 
 				global $zbs;
@@ -310,6 +327,9 @@ class Mailpoet_Export_Segment_To_MailPoet {
 		add_action(
 			'wp_ajax_jpcrm_mailpoet_retrieve_list_summary',
 			function () {
+
+				// Check nonce, as the kick-off request does.
+				check_ajax_referer( 'zbs-ajax-nonce', 'sec' );
 
 				header( 'Content-Type: application/json' );
 

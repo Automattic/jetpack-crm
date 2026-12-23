@@ -696,13 +696,14 @@ class Woo_Sync {
 
 				// clean the domain (at this point strip protocols)
 				$clean_domain = $zbs->DAL->clean_external_source_domain_string( $origin_detail['origin'] );
-				$origin_str = __( ' from ', 'zero-bs-crm' ) . '<span class="jpcrm-ext-source-domain">' . $clean_domain . '</span>';
+				$origin_str = __( ' from ', 'zero-bs-crm' ) . '<span class="jpcrm-ext-source-domain">' . esc_html( $clean_domain ) . '</span>';
 
 			}
 
 			$woo_order_link = admin_url( 'post.php?post=' . $external_source['unique_id'] . '&action=edit' );
 			// get label, which is usually the order ID but may be a custom order number
-			$woo_order_link_label = $this->get_order_number_from_object_meta( $external_source['objtype'], $external_source['objid'], $external_source['unique_id'] );
+			// the order number comes from the store the order was imported from, so it is escaped here
+			$woo_order_link_label = esc_html( $this->get_order_number_from_object_meta( $external_source['objtype'], $external_source['objid'], $external_source['unique_id'] ) );
 
 			switch ( $external_source['objtype'] ){
 
@@ -1117,15 +1118,15 @@ class Woo_Sync {
 			$latest_synced_transaction_text .= '<br />';
 
 			// build a 'latest order' string
-			$latest_synced_transaction_text .= __( 'Latest import:', 'zero-bs-crm' ) . ' <a href="' . jpcrm_esc_link( 'edit', $latest_synced_transaction['id'], ZBS_TYPE_TRANSACTION ) . '" target="_blank">' . $latest_synced_transaction['ref'] . '</a> ';
+			$latest_synced_transaction_text .= __( 'Latest import:', 'zero-bs-crm' ) . ' <a href="' . jpcrm_esc_link( 'edit', $latest_synced_transaction['id'], ZBS_TYPE_TRANSACTION ) . '" target="_blank">' . esc_html( $latest_synced_transaction['ref'] ) . '</a> ';
 			if ( !empty( $latest_synced_transaction['title'] ) ) {
 
-				$latest_synced_transaction_text .= '- ' . $latest_synced_transaction['title'] . ' ';
+				$latest_synced_transaction_text .= '- ' . esc_html( $latest_synced_transaction['title'] ) . ' ';
 
 			}
 			if ( !empty( $latest_synced_transaction['date_date'] ) ) {
 
-				$latest_synced_transaction_text .= '(' . $latest_synced_transaction['date_date'] . ') ';
+				$latest_synced_transaction_text .= '(' . esc_html( $latest_synced_transaction['date_date'] ) . ') ';
 
 			}
 			/* skip origin string for now, as we currently only support one origin at a time */

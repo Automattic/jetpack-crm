@@ -253,6 +253,39 @@ function zeroBSCRM_segments_filterConditions( $conditions = array(), $processCha
 			// has proper props
 			if ( isset( $c['type'] ) && isset( $c['operator'] ) && isset( $c['value'] ) ) {
 
+				// The type and operator are stored as sent, and the segment editor writes them into the
+				// page, so only ones we know are kept. A type that is not available now (an Advanced
+				// Segments condition on a site without it) stays if it is a plain identifier, so
+				// saving a segment does not strip it. Anything else is not a condition.
+				if ( ! is_string( $c['type'] ) || ! is_string( $c['operator'] ) ) {
+					continue;
+				}
+				$type_key = 0 === strpos( $c['type'], 'zbsc_' ) ? substr( $c['type'], 5 ) : $c['type'];
+				// phpcs:disable WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- the two variables are named earlier in this function.
+				if (
+					! isset( $availableConditions[ $c['type'] ] )
+					&& ! isset( $availableConditions[ $type_key ] )
+					&& ! preg_match( '/^[A-Za-z0-9_\-]+$/', $c['type'] )
+				) {
+					continue;
+				}
+				// An operator is one the CRM knows (the general list, or the ones a condition type lists for
+				// itself, such as `tag` for the tag conditions), or a plain identifier: Advanced Segments
+				// uses its own, and a stored one must survive a save when that extension is off.
+				$known_operator = isset( $availableConditionOperators[ $c['operator'] ] );
+				if ( ! $known_operator ) {
+					foreach ( $availableConditions as $available_condition ) {
+						if ( isset( $available_condition['operators'] ) && in_array( $c['operator'], (array) $available_condition['operators'], true ) ) {
+							$known_operator = true;
+							break;
+						}
+					}
+				}
+				if ( ! $known_operator && ! preg_match( '/^[A-Za-z0-9_\-]+$/', $c['operator'] ) ) {
+					continue;
+				}
+				// phpcs:enable WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
+
 				// retrieve val
 				$val = $c['value'];
 				if ( $processCharacters ) {

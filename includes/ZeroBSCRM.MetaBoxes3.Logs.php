@@ -846,7 +846,8 @@ class zeroBS__Metabox_LogsV2 extends zeroBS__Metabox {
 								if (typeof logMeta.shortdesc !== "undefined") {
 
 									if (thisTitle != '') thisTitle += ': ';
-									thisTitle += jpcrm_strip_scripts(logMeta.shortdesc);
+									// stored with entities for emoji and stray <, so decode first, then escape
+									thisTitle += jpcrm.escTextWithDecode( logMeta.shortdesc );
 
 								}
 
@@ -854,7 +855,7 @@ class zeroBS__Metabox_LogsV2 extends zeroBS__Metabox {
 								thisLogHTML += '<div class="zbsLogOutTitle">' + thisTitle + logEditElements + '</div>';
 
 							// desc
-							if (typeof logMeta.longdesc !== "undefined" && logMeta.longdesc !== '' && logMeta.longdesc !== null) thisLogHTML += '<div class="zbsLogOutDesc">' + jpcrm_strip_scripts(logMeta.longdesc) + '</div>';
+							if (typeof logMeta.longdesc !== "undefined" && logMeta.longdesc !== '' && logMeta.longdesc !== null) thisLogHTML += '<div class="zbsLogOutDesc">' + logMeta.longdesc + '</div>';
 
 							thisLogHTML += '</div>';                            
 

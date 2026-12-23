@@ -15,9 +15,11 @@ function jpcrm_render_contact_view_page( $id = -1 ) {
 
 		global $zbs;
 
-		$useQuotes            = zeroBSCRM_getSetting( 'feat_quotes' );
-		$useInvoices          = zeroBSCRM_getSetting( 'feat_invs' );
-		$useTrans             = zeroBSCRM_getSetting( 'feat_transactions' );
+		// A tab, count or value for quotes, invoices or transactions is only for a user who may view that
+		// type (the lists check the same), as well as when the module is on.
+		$useQuotes            = ( '1' == zeroBSCRM_getSetting( 'feat_quotes' ) && zeroBSCRM_permsViewQuotes() ) ? '1' : '0'; // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual,WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
+		$useInvoices          = ( '1' == zeroBSCRM_getSetting( 'feat_invs' ) && zeroBSCRM_permsViewInvoices() ) ? '1' : '0'; // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual,WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
+		$useTrans             = ( '1' == zeroBSCRM_getSetting( 'feat_transactions' ) && zeroBSCRM_permsViewTransactions() ) ? '1' : '0'; // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual,WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
 		$useTasks             = zeroBSCRM_getSetting( 'feat_calendar' );
 		$second_address_label = zeroBSCRM_getSetting( 'secondaddresslabel' );
 		if ( empty( $second_address_label ) ) {
@@ -32,9 +34,9 @@ function jpcrm_render_contact_view_page( $id = -1 ) {
 			$id,
 			array(
 				'withCustomFields'           => true,
-				'withQuotes'                 => true,
-				'withInvoices'               => true,
-				'withTransactions'           => true,
+				'withQuotes'                 => zeroBSCRM_permsViewQuotes(),
+				'withInvoices'               => zeroBSCRM_permsViewInvoices(),
+				'withTransactions'           => zeroBSCRM_permsViewTransactions(),
 				'withTasks'                  => true,
 				'withLogs'                   => true,
 				'withLastLog'                => false,
@@ -365,7 +367,7 @@ function jpcrm_render_contact_view_page( $id = -1 ) {
 				<div class="ui bottom attached active tab segment" data-tab="vitals" id="zbs-contact-view-vitals">
 					<table class="ui fixed single line celled table">
 						<tbody>
-						<?php if ( $useInvoices == '1' || $useTrans == '1' ) : ?>
+						<?php if ( ( $useInvoices == '1' || $useTrans == '1' ) && jpcrm_current_user_can_see_total_value() ) : // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual,WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase ?>
 						<tr class="zbs-view-vital-totalvalue">
 							<td class="zbs-view-vital-label"><strong><?php esc_html_e( 'Total Value', 'zero-bs-crm' ); ?><i class="circle info icon link" data-content="<?php esc_attr_e( "The Total Value can be set to include just transaction values, just invoice values, or both together. You can choose how it's calculated by going to the General Settings page.", 'zero-bs-crm' ); ?>" data-position="bottom center"></i></strong></td>
 							<td><strong><?php echo esc_html( zeroBSCRM_formatCurrency( $contact_total_value ) ); ?></strong></td>

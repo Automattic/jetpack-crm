@@ -146,12 +146,28 @@ class zeroBSCRM_list {
 		}
 		if ( isset( $_GET['quickfilters'] ) && ! empty( $_GET['quickfilters'] ) ) {
 
-			// set it whether legit? what'll this do on error urls people make up?
-			// v2.2+ hone this + add multi-filter
-			// v2.99.5 - ALWAYS lowercase :)
-					$possible_quick_filters          = sanitize_text_field( $_GET['quickfilters'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.MissingUnslash
-					$listViewFilters['quickfilters'] = array( $possible_quick_filters ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
+			// Only a filter this list offers is kept; anything else is dropped rather than
+			// passed on. Status and segment filters are matched by prefix because the
+			// dashboard links to them even when the setting that lists them in the dropdown
+			// is off, so this is tidying only: the list view JS must still
+			// URL-encode whatever it puts in the links it builds.
+			$possible_quick_filter = sanitize_text_field( wp_unslash( $_GET['quickfilters'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			$known_quick_filters   = array();
+			if ( isset( $zbs->listview_filters[ $this->objTypeID ] ) && is_array( $zbs->listview_filters[ $this->objTypeID ] ) ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+				foreach ( $zbs->listview_filters[ $this->objTypeID ] as $category_filters ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+					if ( is_array( $category_filters ) ) {
+						$known_quick_filters = array_merge( $known_quick_filters, array_map( 'strval', array_keys( $category_filters ) ) );
+					}
+				}
+			}
 
+			if (
+				in_array( $possible_quick_filter, $known_quick_filters, true )
+				|| 0 === strpos( $possible_quick_filter, 'status_' )
+				|| 0 === strpos( $possible_quick_filter, 'segment_' )
+			) {
+				$listViewFilters['quickfilters'] = array( $possible_quick_filter ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
+			}
 		}
 
 		#} Paging

@@ -240,7 +240,7 @@ function zeroBSCRMJS_segment_buildConditionLine( rule ) {
 			// add in as a 'disabled' option (so saving doesn't remove it, but user can remove it/not edit it)
 			html +=
 				'<i class="red exclamation triangle icon"></i> <input type="text" disabled="disabled" class="zbs-segment-edit-var-condition-type" value="' +
-				rule.type +
+				jpcrm.esc_attr( rule.type ) +
 				'" />';
 		} else {
 			// rule is of acceptable type (or a new line)

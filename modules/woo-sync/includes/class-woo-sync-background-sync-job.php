@@ -189,6 +189,8 @@ class Woo_Sync_Background_Sync_Job {
 
 		if ( $this->debug ) {
 
+			// Messages are HTML (some carry <pre> or <code>), so a value a store sent has to be
+			// escaped by whoever puts it in the message.
 			echo '[' . zeroBSCRM_locale_utsToDatetime( time() ) . '] ' . $str . '<br>';
 
 		}
@@ -456,7 +458,7 @@ class Woo_Sync_Background_Sync_Job {
 
 			if ( ! empty( $order_post_id ) ) {
 
-				$this->debug( 'Importing order: ' . $order_num . '(' . $order_post_id . ')' );
+				$this->debug( 'Importing order: ' . esc_html( $order_num ) . '(' . esc_html( $order_post_id ) . ')' );
 
 				// this seems perhaps unperformant given we have the `order` object
 				// ... and this function re-get's the order object, but it's centralised and useful (and #legacy)
@@ -601,11 +603,11 @@ class Woo_Sync_Background_Sync_Job {
 			// cycle through orders
 			foreach ( $orders as $order ) {
 
-				$this->debug( 'Importing order: ' . $order->number . ' (becoming: ' . $this->woosync()->get_prefix( $this->site_key ) . $order->number . ')' );
+				$this->debug( 'Importing order: ' . esc_html( $order->number ) . ' (becoming: ' . esc_html( $this->woosync()->get_prefix( $this->site_key ) . $order->number ) . ')' );
 
-				// prefix ID and number
-				$order->number = $this->woosync()->get_prefix( $this->site_key ) . $order->number;
-				$order->id     = $this->woosync()->get_prefix( $this->site_key ) . $order->id;
+				// Prefix ID and number. They came from another site, and are stored and shown, so keep them plain text.
+				$order->number = $this->woosync()->get_prefix( $this->site_key ) . sanitize_text_field( (string) $order->number );
+				$order->id     = $this->woosync()->get_prefix( $this->site_key ) . sanitize_text_field( (string) $order->id );
 
 				// translate order data to crm objects
 				$crm_objects = $this->woocommerce_api_order_to_crm_objects( $order, $origin );
@@ -643,7 +645,7 @@ class Woo_Sync_Background_Sync_Job {
 
 		} catch ( HttpClientException $e ) {
 
-			$this->debug( 'Sync Failed in `import_orders_from_api()`, WooCommerce REST API error: ' . $e->getMessage() );
+			$this->debug( 'Sync Failed in `import_orders_from_api()`, WooCommerce REST API error: ' . esc_html( $e->getMessage() ) );
 
 			// log connection error (3x = auto-pause)
 			$this->log_connection_error();
@@ -661,7 +663,7 @@ class Woo_Sync_Background_Sync_Job {
 				$missing_string = '<br>' . __( 'Missing:', 'zero-bs-crm' ) . ' ' . implode( ', ', $missing_data['missing'] );
 			}
 
-			$this->debug( 'Sync Failed in `import_orders_from_api()` due to missing settings against `' . $this->site_key . '` (could not, therefore, load WooCommerce API Connection): ' . $e->getMessage() . $missing_string );
+			$this->debug( 'Sync Failed in `import_orders_from_api()` due to missing settings against `' . $this->site_key . '` (could not, therefore, load WooCommerce API Connection): ' . esc_html( $e->getMessage() ) . $missing_string );
 
 			// log connection error (3x = auto-pause)
 			$this->log_connection_error();
@@ -986,6 +988,40 @@ class Woo_Sync_Background_Sync_Job {
 	}
 
 	/**
+	 * Whether a WooCommerce customer account is known to be the contact an order matches.
+	 *
+	 * @param int $wpid                WordPress user ID of the customer.
+	 * @param int $existing_contact_id Contact the order matches, -1 where there is none.
+	 *
+	 * @return bool
+	 */
+	protected function account_is_contact( $wpid, $existing_contact_id ) {
+
+		// Nothing on record, so the order creates the contact and replaces nothing.
+		if ( (int) $existing_contact_id < 1 ) {
+			return true;
+		}
+
+		global $zbs;
+
+		// Already linked to this account.
+		$contact = $zbs->DAL->contacts->getContact( // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+			(int) $existing_contact_id,
+			array(
+				'withCustomFields' => false,
+				'ignoreowner'      => true,
+			)
+		);
+		if ( is_array( $contact ) && isset( $contact['wpid'] ) && (int) $contact['wpid'] === (int) $wpid ) {
+			return true;
+		}
+
+		// Or the account has shown that it owns the address it is registered with, which is
+		// the one the contact was matched on.
+		return function_exists( 'jpcrm_portal_email_is_confirmed' ) && jpcrm_portal_email_is_confirmed( (int) $wpid );
+	}
+
+	/**
 	 * Returns the contact fields an order is allowed to fill in but not replace.
 	 *
 	 * Billing details on a guest order are whatever was typed at the checkout. Because
@@ -993,10 +1029,15 @@ class Woo_Sync_Background_Sync_Job {
 	 * on that name, address and telephone number, replacing details a CRM user may have
 	 * corrected by hand.
 	 *
-	 * Orders belonging to a logged-in WooCommerce customer are left alone: the account
-	 * tells us whose details these are, so they should still update freely. Blank fields
-	 * on the contact are filled in either way, which is where most of the value of
-	 * syncing billing details lies.
+	 * An order from a logged-in WooCommerce customer is trusted to update a contact only
+	 * when the account is known to be that contact's: the contact is already linked to the
+	 * account, or the account's email address is confirmed (see
+	 * `jpcrm_portal_email_is_confirmed()`), or there is no contact yet. WooCommerce does not
+	 * verify an email address when an account is created, so an account registered with
+	 * someone else's address proves nothing about whose details the order holds. Such an
+	 * order is treated like a guest order, and it does not link the account to the contact
+	 * either. Blank fields on the contact are filled in either way, which is where most of
+	 * the value of syncing billing details lies.
 	 *
 	 * A contact the history walk created from an older order is not protected from a
 	 * later one in the same run, see `contact_created_by_import_walk()`. That exemption
@@ -1010,13 +1051,17 @@ class Woo_Sync_Background_Sync_Job {
 	protected function contact_fields_to_protect( $crm_object_data, $existing_contact_id ) {
 
 		// `wpid` is only set for orders with a WooCommerce customer account behind them.
-		$is_guest_order = empty( $crm_object_data['contact']['wpid'] );
+		$wpid           = empty( $crm_object_data['contact']['wpid'] ) ? 0 : (int) $crm_object_data['contact']['wpid'];
+		$is_guest_order = $wpid < 1;
+
+		// An account's order is only as good as the proof that the account is the contact.
+		$is_trusted_account = ! $is_guest_order && $this->account_is_contact( $wpid, $existing_contact_id );
 
 		$fields = array();
 
 		// The one exception is a contact this same run of the history walk created from
 		// an older order, which a newer order in the run is entitled to bring up to date.
-		if ( $is_guest_order && ! $this->contact_created_by_import_walk( $existing_contact_id ) ) {
+		if ( ( $is_guest_order || ! $is_trusted_account ) && ! $this->contact_created_by_import_walk( $existing_contact_id ) ) {
 			$fields = array(
 				'fname',
 				'lname',
@@ -1034,6 +1079,11 @@ class Woo_Sync_Background_Sync_Job {
 				'secpostcode',
 				'seccountry',
 			);
+
+			// Nor does an account nobody has vouched for get linked to the contact.
+			if ( ! $is_guest_order ) {
+				$fields[] = 'wpid';
+			}
 		}
 
 		/**
@@ -1070,9 +1120,14 @@ class Woo_Sync_Background_Sync_Job {
 			// Whether this order is about to create the contact or update one already
 			// here. Only the history walk acts on the answer, so only it pays the query.
 			$walking             = $this->first_import_walk_in_progress();
-			$existing_contact_id = $walking
-				? $this->existing_contact_id( $crm_object_data['contact']['email'] )
-				: -1;
+			$existing_contact_id = -1;
+			if ( $walking ) {
+				$existing_contact_id = $this->existing_contact_id( $crm_object_data['contact']['email'] );
+			} elseif ( ! empty( $crm_object_data['contact']['wpid'] ) ) {
+				// An order from an account has to know whether it is replacing a contact. Not
+				// memoised: an earlier order in the same run may just have created it.
+				$existing_contact_id = (int) zeroBS_getCustomerIDWithEmail( $crm_object_data['contact']['email'] );
+			}
 
 			// Add the contact
 			$contact_id = $zbs->DAL->contacts->addUpdateContact(

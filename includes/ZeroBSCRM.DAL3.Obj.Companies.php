@@ -3633,7 +3633,7 @@ class zbsDAL_companies extends zbsDAL_ObjectLayer {
 
 			}
 
-				return $resArr;
+				return jpcrm_list_view_trim_nested_records( $resArr ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
 
 		}
 

@@ -27,7 +27,7 @@ function jpcrm_mailpoet_render_hub_page() {
 		// Show message: are you sure?
 		$html  = '<p>' . __( 'This will restart syncing your MailPoet subscribers from scratch, using your current settings.', 'zero-bs-crm' ) . '</p>';
 		$html .= '<p>' . __( 'This will not remove any existing subscribers or data, but it will update objects if they are reimported and have since changed.', 'zero-bs-crm' ) . '</p>';
-		$html .= '<p><a href="' . jpcrm_esc_link( $zbs->modules->mailpoet->slugs['hub'] . '&definitely_restart_sync=1' ) . '" class="ui button teal">' . __( 'Yes, do a full resync', 'zero-bs-crm' ) . '</a>&nbsp;&nbsp;<a href="' . jpcrm_esc_link( $zbs->modules->mailpoet->slugs['hub'] ) . '" class="ui button red">' . __( 'No, cancel and go back to hub', 'zero-bs-crm' ) . '</a></p>';
+		$html .= '<p><a href="' . esc_url( wp_nonce_url( jpcrm_esc_link( $zbs->modules->mailpoet->slugs['hub'] . '&definitely_restart_sync=1' ), 'jpcrm-mailpoet-restart-sync' ) ) . '" class="ui button teal">' . __( 'Yes, do a full resync', 'zero-bs-crm' ) . '</a>&nbsp;&nbsp;<a href="' . jpcrm_esc_link( $zbs->modules->mailpoet->slugs['hub'] ) . '" class="ui button red">' . __( 'No, cancel and go back to hub', 'zero-bs-crm' ) . '</a></p>';
 
 		echo zeroBSCRM_UI2_messageHTML( 'warning', __( 'Want to restart your sync?', 'zero-bs-crm' ), $html, 'info' );
 		exit( 0 );
@@ -36,6 +36,9 @@ function jpcrm_mailpoet_render_hub_page() {
 
 	// intercept for actual restart of initial sync
 	if ( isset( $_GET['definitely_restart_sync'] ) ) {
+
+		// This restarts the import, so it needs the nonce the confirmation link carries.
+		check_admin_referer( 'jpcrm-mailpoet-restart-sync' );
 
 		// restart!
 		$zbs->modules->mailpoet->background_sync->set_first_import_status( false );
@@ -48,6 +51,9 @@ function jpcrm_mailpoet_render_hub_page() {
 
 	// intercept for debug, if we have $_GET['debug_sync'], call that
 	if ( isset( $_GET['debug_sync'] ) ) {
+
+		// The debug page runs a sync, so it needs a nonce too.
+		check_admin_referer( 'jpcrm-mailpoet-debug-sync' );
 
 		// render debug mode sync page
 		jpcrm_mailpoet_render_hub_page_debug_mode();
@@ -202,7 +208,7 @@ function jpcrm_mailpoet_render_hub_page() {
 			}
 			?>
 			| <a href="<?php echo jpcrm_esc_link( $zbs->modules->mailpoet->slugs['hub'] . '&restart_sync=1' ); ?>"><?php esc_html_e( 'Restart Sync', 'zero-bs-crm' ); ?></a>
-			| <a href="<?php echo jpcrm_esc_link( $zbs->modules->mailpoet->slugs['hub'] . '&debug_sync=1' ); ?>"><?php esc_html_e( 'Run Sync debug', 'zero-bs-crm' ); ?></a>
+			| <a href="<?php echo esc_url( wp_nonce_url( jpcrm_esc_link( $zbs->modules->mailpoet->slugs['hub'] . '&debug_sync=1' ), 'jpcrm-mailpoet-debug-sync' ) ); ?>"><?php esc_html_e( 'Run Sync debug', 'zero-bs-crm' ); ?></a>
 		</div>
 	</div>
 	<?php

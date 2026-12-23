@@ -79,6 +79,8 @@ function zeroBSCRM_render_add_or_edit_file() {
 			&& $_POST['save'] == -1
 			&& isset( $_POST['_wpnonce'] )
 			&& wp_verify_nonce( $_POST['_wpnonce'], 'jpcrm-edit-file-info' )
+			// A file is part of the record it is on, so adding or changing one follows the rule for changing that record.
+			&& jpcrm_current_user_can_modify_object( $customer > 0 ? ZBS_TYPE_CONTACT : ZBS_TYPE_COMPANY, $customer > 0 ? $customer : $company )
 		) {
 			$ourFile['desc']   = $desc;
 			$ourFile['title']  = $title;

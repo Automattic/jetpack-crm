@@ -204,6 +204,30 @@ class Public_Capture_Existing_Contact_Test extends JPCRM_Base_Integration_TestCa
 	}
 
 	/**
+	 * @testdox A Jetpack form submission for a contact's alias leaves its primary email alone.
+	 */
+	#[TestDox( 'A Jetpack form submission for a contact\'s alias leaves its primary email alone.' )]
+	public function test_jetpack_form_for_an_alias_keeps_the_primary_email() {
+		global $zbs;
+
+		$contact_id = $this->create_contact_with_details();
+		zeroBS_addCustomerAlias( $contact_id, 'alias.address@example.test' );
+
+		$this->submit_jetpack_form(
+			array(
+				$this->form_field( 'g1-name', 'name', 'Sam Other' ),
+				$this->form_field( 'g1-email', 'email', 'alias.address@example.test' ),
+			)
+		);
+
+		$this->assertSame(
+			self::CONTACT_EMAIL,
+			$zbs->DAL->contacts->getContactEmail( $contact_id ), // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+			'A submission for an alias replaced the contact\'s primary email.'
+		);
+	}
+
+	/**
 	 * @testdox A Jetpack form submission still fills in what an existing contact is missing.
 	 */
 	#[TestDox( 'A Jetpack form submission still fills in what an existing contact is missing.' )]

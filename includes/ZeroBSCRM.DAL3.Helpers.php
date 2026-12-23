@@ -2642,6 +2642,72 @@ function zeroBS_translateDAL1toDAL3Obj( $arraySource = array(), $objType = -1, $
 	return $ret;
 }
 
+/**
+ * The columns of an object type that the edit screens do not show and a person must not set.
+ *
+ * They are set by the system: a quote's acceptance record, an invoice's or quote's public-link
+ * hash and view counters, the WordPress user a contact is linked to.
+ *
+ * @param int $obj_type_id Object type ID.
+ * @return string[] Model keys.
+ */
+function jpcrm_system_columns_for_type( $obj_type_id ) {
+
+	$columns = array(
+		ZBS_TYPE_CONTACT     => array( 'wpid' ),
+		ZBS_TYPE_COMPANY     => array( 'wpid' ),
+		ZBS_TYPE_QUOTE       => array( 'hash', 'lastviewed', 'viewed_count', 'accepted', 'acceptedsigned', 'acceptedip' ),
+		ZBS_TYPE_INVOICE     => array( 'hash', 'hash_viewed', 'hash_viewed_count', 'portal_viewed', 'portal_viewed_count' ),
+		ZBS_TYPE_TRANSACTION => array( 'hash' ),
+	);
+
+	return isset( $columns[ $obj_type_id ] ) ? $columns[ $obj_type_id ] : array();
+}
+
+/**
+ * Keeps an edit screen's save from setting an object's system columns.
+ *
+ * The edit screens build the object to save from the whole request, and `zeroBS_buildObjArr()`
+ * copies in any model column it finds there, not only the ones the form shows. So a back-end user
+ * could post a quote's acceptance record, an invoice's hash, or the WordPress user a contact is
+ * linked to. A save is a full update, so the columns cannot simply be left out: each one is put
+ * back to what is stored for an existing object, and left out for a new one.
+ *
+ * The columns are still set where they are meant to be: accepting a quote, the portal, the
+ * importers and the sync integrations write through the DAL, not through this.
+ *
+ * @param int   $obj_type_id Object type ID.
+ * @param int   $obj_id      The object being saved, or -1 for a new one.
+ * @param array $data        The object as built from the request.
+ * @return array The object, with its system columns as stored.
+ */
+function jpcrm_keep_system_columns( $obj_type_id, $obj_id, $data ) {
+
+	global $zbs;
+
+	$columns = jpcrm_system_columns_for_type( $obj_type_id );
+	if ( empty( $columns ) || ! is_array( $data ) ) {
+		return $data;
+	}
+
+	foreach ( $columns as $column ) {
+		unset( $data[ $column ] );
+	}
+
+	if ( $obj_id > 0 ) {
+		$stored = $zbs->DAL->getObjectLayerByType( $obj_type_id )->getSingle( $obj_id ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+		if ( is_array( $stored ) ) {
+			foreach ( $columns as $column ) {
+				if ( array_key_exists( $column, $stored ) ) {
+					$data[ $column ] = $stored[ $column ];
+				}
+			}
+		}
+	}
+
+	return $data;
+}
+
 	#} This takes an array source (can be $_POST) and builds out a meta field array for it..
 	#} ... this is a generalised postarray->objarray creator, built from zeroBS_buildContactMeta,
 	#} ... now produces all "meta" (objarrays) for all objs. Centralised to keep DRY
@@ -5879,6 +5945,30 @@ function jpcrm_get_total_value_from_contact_or_company( $entity ) {
 	return $total_value;
 }
 
+/**
+ * Whether the current user may see a contact's or company's "total value".
+ *
+ * The total is built from the invoice and transaction values (as the `jpcrm_total_value_fields`
+ * setting says), so it tells a user the sum of records of those types. It is only shown to a user
+ * who may view each type it includes.
+ *
+ * @return bool
+ */
+function jpcrm_current_user_can_see_total_value() {
+	global $zbs;
+
+	// Same default as `jpcrm_get_total_value_from_contact_or_company()`: both, if the setting is missing.
+	$include_invoices     = true;
+	$include_transactions = true;
+	$settings             = $zbs->settings->getAll();
+	if ( isset( $settings['jpcrm_total_value_fields'] ) ) {
+		$include_invoices     = isset( $settings['jpcrm_total_value_fields']['invoices'] ) && 1 === $settings['jpcrm_total_value_fields']['invoices'];
+		$include_transactions = isset( $settings['jpcrm_total_value_fields']['transactions'] ) && 1 === $settings['jpcrm_total_value_fields']['transactions'];
+	}
+
+	return ( ! $include_invoices || zeroBSCRM_permsViewInvoices() ) && ( ! $include_transactions || zeroBSCRM_permsViewTransactions() );
+}
+
 	// evolved for dal3.0
 	// left in place + translated, but FAR better to just use 'withValues' => true on a getContact call directly.
 	// THIS STAYS THE SAME FOR DB2 until trans+invoices MOVED OVER #DB2ROUND2
@@ -7410,6 +7500,89 @@ function zeroBSCRM_DAL2_ignoreOwnership( $objType = 1 ) {
 	// if ($zbs->settings->get('perusercustomers') && !current_user_can('administrator')) return false;
 
 	return true;
+}
+
+/**
+ * Takes the columns out of a list view row that the list never shows.
+ *
+ * A list view row starts as the whole object and has display fields added. The list endpoints
+ * return it as it is, so a role that may only list an object type got each record's public-link
+ * hash, its content, its internal notes and its acceptance record. A list shows none of those.
+ *
+ * A column the user turned on in the list's screen options is one the list is meant to show (the
+ * quote list's Notes, for example), so those are kept, except for a hash, which no column shows.
+ *
+ * @param array $row              A list view row.
+ * @param int   $obj_type_id      Object type ID of the row.
+ * @param array $columns_required Column keys the list asked for.
+ * @return array The row without the columns.
+ */
+function jpcrm_list_view_remove_sensitive_columns( $row, $obj_type_id, $columns_required = array() ) {
+
+	if ( ! is_array( $row ) ) {
+		return $row;
+	}
+
+	$sensitive = array(
+		ZBS_TYPE_QUOTE       => array( 'hash', 'content', 'notes', 'template', 'send_attachments', 'accepted', 'acceptedsigned', 'acceptedip', 'lastviewed', 'viewed_count' ),
+		ZBS_TYPE_INVOICE     => array( 'hash', 'hash_viewed', 'hash_viewed_count', 'portal_viewed', 'portal_viewed_count', 'pay_via', 'logo_url', 'pdf_template', 'portal_template', 'email_template', 'notes' ),
+		ZBS_TYPE_TRANSACTION => array( 'hash', 'customer_ip' ),
+	);
+
+	if ( isset( $sensitive[ $obj_type_id ] ) ) {
+		// The request names the columns, so only those the screen offers for this type count.
+		$column_sets = array(
+			ZBS_TYPE_QUOTE       => 'zeroBSCRM_columns_quote',
+			ZBS_TYPE_INVOICE     => 'zeroBSCRM_columns_invoice',
+			ZBS_TYPE_TRANSACTION => 'zeroBSCRM_columns_transaction',
+		);
+		$offered     = array();
+		if ( isset( $column_sets[ $obj_type_id ], $GLOBALS[ $column_sets[ $obj_type_id ] ]['all'] ) ) {
+			$offered = array_map( 'strval', array_keys( $GLOBALS[ $column_sets[ $obj_type_id ] ]['all'] ) );
+		}
+		$shown = array_diff( array_intersect( array_map( 'strval', (array) $columns_required ), $offered ), array( 'hash' ) );
+		foreach ( $sensitive[ $obj_type_id ] as $column ) {
+			if ( ! in_array( $column, $shown, true ) ) {
+				unset( $row[ $column ] );
+			}
+		}
+	}
+
+	return $row;
+}
+
+/**
+ * Trims the records nested in a contact's or company's list view row.
+ *
+ * With the quote, invoice or transaction columns on, the row carries those records as loaded,
+ * and the list only counts them. The records are cut down by the same rule as the lists for
+ * their own types, so a role that can list contacts does not get the other types' hashes and
+ * content through this one.
+ *
+ * @param array $row A contact or company list view row.
+ * @return array The row.
+ */
+function jpcrm_list_view_trim_nested_records( $row ) {
+
+	if ( ! is_array( $row ) ) {
+		return $row;
+	}
+
+	$nested = array(
+		'quotes'       => ZBS_TYPE_QUOTE,
+		'invoices'     => ZBS_TYPE_INVOICE,
+		'transactions' => ZBS_TYPE_TRANSACTION,
+	);
+
+	foreach ( $nested as $key => $obj_type_id ) {
+		if ( isset( $row[ $key ] ) && is_array( $row[ $key ] ) ) {
+			foreach ( $row[ $key ] as $index => $record ) {
+				$row[ $key ][ $index ] = jpcrm_list_view_remove_sensitive_columns( $record, $obj_type_id );
+			}
+		}
+	}
+
+	return $row;
 }
 
 function zeroBSCRM_DEPRECATEDMSG( $msg = '' ) {

@@ -66,6 +66,10 @@ function zeroBS_integrations_getCustomer( $externalSource = '', $externalID = ''
  * exists, what was sent fills in fields that are empty and leaves the rest as
  * they are. Tags are added to, and the source is recorded, as before.
  *
+ * The email address is one of the protected fields. A contact is also found by an
+ * alias, and a submission that names an alias must not turn it into the contact's
+ * primary address: that is the one the Client Portal and CRM mail go by.
+ *
  * @param array  $contact_data The contact data built from the submission.
  * @param string $source       Where it came from, e.g. 'jetpack_form'.
  * @return string[] Keys of `$contact_data` to pass as `do_not_overwrite_populated`.
@@ -75,7 +79,7 @@ function jpcrm_public_submission_fields_to_protect( $contact_data, $source ) {
 	$fields = array_values(
 		array_diff(
 			array_keys( (array) $contact_data ),
-			array( 'email', 'externalSources', 'tags', 'tag_mode' )
+			array( 'externalSources', 'tags', 'tag_mode' )
 		)
 	);
 
@@ -90,6 +94,24 @@ function jpcrm_public_submission_fields_to_protect( $contact_data, $source ) {
 	 * @param string   $source       Where it came from, e.g. 'jetpack_form'.
 	 */
 	return (array) apply_filters( 'jpcrm_public_submission_fields_to_protect', $fields, $contact_data, $source );
+}
+
+/**
+ * The contact fields a CRM API request asking only to fill in blanks must not replace.
+ *
+ * @param array $update_args The contact as the API request builds it, its keys prefixed with `zbsc_`.
+ * @return string[] Field keys (without the prefix) to pass as `do_not_overwrite_populated`.
+ */
+function jpcrm_api_fields_to_protect_when_filling( $update_args ) {
+
+	$sent_fields = array();
+	foreach ( (array) $update_args as $field_key => $field_value ) {
+		if ( 0 === strpos( (string) $field_key, 'zbsc_' ) ) {
+			$sent_fields[ substr( $field_key, 5 ) ] = $field_value;
+		}
+	}
+
+	return jpcrm_public_submission_fields_to_protect( $sent_fields, 'api' );
 }
 
 /*
