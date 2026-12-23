@@ -1167,6 +1167,7 @@ final class ZeroBSCRM {
 
 		// } WP REST API SUPPORT (better performant AJAX)
 		require_once ZEROBSCRM_INCLUDE_PATH . 'ZeroBSCRM.REST.php';
+		\Automattic\Jetpack\CRM\Abilities\Contact_Abilities::init();
 
 		// } General store of Error Codes
 		require_once ZEROBSCRM_INCLUDE_PATH . 'ZeroBSCRM.ErrorCodes.php';
