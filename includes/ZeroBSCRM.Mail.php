@@ -1627,7 +1627,7 @@ function jpcrm_mail_delivery_send_via_gmail_oauth( $args ) {
 					echo $msg;
 				}
 
-				// build message
+				// Build the message.
 				$raw_message = jpcrm_mail_delivery_build_gmail_raw_message(
 					array(
 						'send_from'      => $send_from,
