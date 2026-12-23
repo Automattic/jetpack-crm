@@ -42,6 +42,12 @@ if ( isset( $new_customer['stickystat'] ) ) {
 	$stickystat = sanitize_text_field( $new_customer['stickystat'] );
 }
 
+// An integration whose details come from somewhere that does not prove the email address is the
+// person's (a registration form, say) can ask that an existing contact only be filled in, not
+// changed: a field that already holds a value, its status and its primary email are kept. The
+// default is unchanged, as other integrations rely on this endpoint updating contacts.
+$only_fill_blanks = ! empty( $new_customer['only_fill_blanks'] );
+
 // this retrieves all fields (inc CUSTOM FIELDS) into customer_array
 // empty prefix important here
 $remove_empties      = false;
@@ -217,6 +223,8 @@ if (
 	 * ...do_this...
 	 * apply_filters('post_do_this', $args);
 	 */
+	$fields_to_protect = $only_fill_blanks ? jpcrm_api_fields_to_protect_when_filling( $update_args ) : array();
+
 	$new_contact = zeroBS_integrations_addOrUpdateCustomer(
 		'api',
 		$email,
@@ -226,7 +234,11 @@ if (
 		$fallback_log,
 		false, // } Extra meta
 		// } Internal automator overrides - here we pass a "customer.create" note override (so we can pass it a custom str, else we let it fall back to "created by API")
-		$internal_automator_override
+		$internal_automator_override,
+		'update',
+		'zbsc_',
+		$fields_to_protect,
+		$only_fill_blanks
 	);
 	// ^^ this'll be either: ID if added, no of rows if updated, or FALSE if failed to insert/update
 

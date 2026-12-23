@@ -2736,7 +2736,7 @@ class zbsDAL_quotes extends zbsDAL_ObjectLayer {
 			// prev was 'val'
 			$resArr['value'] = zeroBSCRM_formatCurrency( $resArr['value'] );
 
-			return $resArr;
+			return jpcrm_list_view_remove_sensitive_columns( $resArr, ZBS_TYPE_QUOTE, $columnsRequired ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
 
 		}
 

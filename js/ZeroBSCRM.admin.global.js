@@ -1948,23 +1948,6 @@ function zbsJS_uts() {
 	return Math.floor( Date.now() / 1000 );
 }
 
-/*
- * Strips <script> tags from html
- */
-/**
- * @param s
- */
-function jpcrm_strip_scripts( s ) {
-	const div = document.createElement( 'div' );
-	div.innerHTML = s;
-	const scripts = div.getElementsByTagName( 'script' );
-	let i = scripts.length;
-	while ( i-- ) {
-		scripts[ i ].parentNode.removeChild( scripts[ i ] );
-	}
-	return div.innerHTML;
-}
-
 /**
  *
  */
@@ -2819,7 +2802,6 @@ if ( typeof module !== 'undefined' ) {
 		jpcrm_set_jpcrm_transient,
 		jpcrm_js_bind_daterangepicker,
 		zeroBSCRMJS_globViewLang,
-		jpcrm_strip_scripts,
 		zbscrm_JS_addDirty,
 		jpcrm_dismiss_woo_notice,
 		jpcrm_dismiss_tracking_notice,

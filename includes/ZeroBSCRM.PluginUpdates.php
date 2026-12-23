@@ -258,9 +258,9 @@ class zeroBSCRM_Plugin_Updater {
 									// actually, is a fairly legit fix for now
 									// ... MAKES SURE installs in same dir as current for that ext, even in rebranded
 									$modifiedDLLink = false;
-									if ( isset( $extUpdateInfo['download_link'] ) ) {
-										$modifiedDLLink = $extUpdateInfo['download_link'];
-										$modifiedDLLink = str_replace( '?', '/' . $newSlug . '.zip?', $modifiedDLLink );
+									$trusted_link   = $this->get_trusted_download_link( isset( $extUpdateInfo['download_link'] ) ? $extUpdateInfo['download_link'] : '' ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
+									if ( $trusted_link ) {
+										$modifiedDLLink = str_replace( '?', '/' . $newSlug . '.zip?', $trusted_link ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
 									}
 
 									// / Local Mods to dl obj - these are needed in get_info and all_info (here)
@@ -349,8 +349,10 @@ class zeroBSCRM_Plugin_Updater {
 							// this isn't needed once dl link fixed server side :)
 							// actually, is a fairly legit fix for now
 							// ... MAKES SURE installs in same dir as current for that ext, even in rebranded
-							$modifiedDLLink = $coreUpdateInfo['download_link'];
-							$modifiedDLLink = str_replace( '?', '/' . $newSlug . '.zip?', $modifiedDLLink );
+							$modifiedDLLink = $this->get_trusted_download_link( isset( $coreUpdateInfo['download_link'] ) ? $coreUpdateInfo['download_link'] : '' ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
+							if ( $modifiedDLLink ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
+								$modifiedDLLink = str_replace( '?', '/' . $newSlug . '.zip?', $modifiedDLLink ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
+							}
 
 							// / Local Mods to dl obj - these are needed in get_info and all_info (here)
 							// ===========================
@@ -478,13 +480,13 @@ class zeroBSCRM_Plugin_Updater {
 						$newSlug = $res['slug'];
 					}
 
-					if ( isset( $res['download_link'] ) && $res['download_link'] !== 'false' && ! empty( $newSlug ) ) {
+					$trusted_link = $this->get_trusted_download_link( isset( $res['download_link'] ) ? $res['download_link'] : '' );
+					if ( $trusted_link && ! empty( $newSlug ) ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
 
 						// this isn't needed once dl link fixed server side :)
 						// actually, is a fairly legit fix for now
 						// ... MAKES SURE installs in same dir as current for that ext, even in rebranded
-						$modifiedDLLink = $res['download_link'];
-						$modifiedDLLink = str_replace( '?', '/' . $newSlug . '.zip?', $modifiedDLLink );
+						$modifiedDLLink = str_replace( '?', '/' . $newSlug . '.zip?', $trusted_link ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
 
 					}
 
@@ -659,6 +661,51 @@ class zeroBSCRM_Plugin_Updater {
 		return false;
 	}
 
+	/**
+	 * Returns an update package link only if it is safe for WordPress to install from.
+	 *
+	 * The update API's reply sets the `download_link` WordPress installs a plugin from, so
+	 * a link is only passed on when it is `https://` and on the vendor's own domain (or a
+	 * host added with the `jpcrm_updater_trusted_download_hosts` filter). Anything else is
+	 * treated as "no download available".
+	 *
+	 * @param mixed $link The `download_link` from the update API.
+	 * @return string|false The link, or false if it should not be used.
+	 */
+	private function get_trusted_download_link( $link ) {
+
+		if ( ! is_string( $link ) || '' === $link || 'false' === $link ) {
+			return false;
+		}
+
+		$parts = wp_parse_url( $link );
+		if ( ! is_array( $parts ) || empty( $parts['scheme'] ) || empty( $parts['host'] ) || 'https' !== strtolower( $parts['scheme'] ) ) {
+			return false;
+		}
+		// A user:pass@ prefix can make a link read as one host and go to another.
+		if ( isset( $parts['user'] ) || isset( $parts['pass'] ) ) {
+			return false;
+		}
+
+		$host = strtolower( $parts['host'] );
+
+		/**
+		 * Hosts (and their subdomains) the updater may download packages from.
+		 *
+		 * @param string[] $trusted_hosts Domain names.
+		 */
+		$trusted_hosts = apply_filters( 'jpcrm_updater_trusted_download_hosts', array( 'jetpackcrm.com' ) );
+
+		foreach ( (array) $trusted_hosts as $trusted_host ) {
+			$trusted_host = strtolower( (string) $trusted_host );
+			if ( '' !== $trusted_host && ( $host === $trusted_host || substr( $host, -strlen( '.' . $trusted_host ) ) === '.' . $trusted_host ) ) {
+				return $link;
+			}
+		}
+
+		return false;
+	}
+
 	#} Retireve rebranded core crm plugin details array based on the plugin slug
 	public function getCoreWLCRM( $slug = '' ) {
 
@@ -739,24 +786,10 @@ class zeroBSCRM_Plugin_Updater {
 
 		} else {
 
-			// note, if we have recurring failures in this license key retrieve, it's likely that their is an SSL issue         //
-			// https://wordpress.stackexchange.com/questions/167898/is-it-safe-to-use-sslverify-true-for-with-wp-remote-get-wp-remote-post
+			// Certificate checks stay on. A failure here (including a certificate error) is recorded as
+			// `licensingerror` and shown on the license page; it must never switch verification off,
+			// because the reply carries the download link WordPress will install code from.
 			$licensingAttempts = $zbs->DAL->setting( 'licensingcount', 0 );
-
-			// check for setting
-			$hasHitError = $zbs->DAL->setting( 'licensingerror', false );
-			if ( is_array( $hasHitError ) ) {
-				$hasHitError = true;
-			}
-
-			// if 1 + no success, turn this off for third
-			$sslIgnore = false;
-			if ( $licensingAttempts > 0 && ! $this->isLicenseValid() && $hasHitError ) {
-				$sslIgnore = true;
-			}
-			if ( $sslIgnore ) {
-				add_filter( 'https_ssl_verify', '__return_false' );
-			}
 
 			// run the req.
 			$responseFull = wp_remote_post(
@@ -772,11 +805,6 @@ class zeroBSCRM_Plugin_Updater {
 					'cookies'     => array(),
 				)
 			);
-
-			// remove filter if set
-			if ( $sslIgnore ) {
-				remove_filter( 'https_ssl_verify', '__return_false' );
-			}
 
 			// up count.
 			$zbs->DAL->updateSetting( 'licensingcount', ( $licensingAttempts + 1 ) );

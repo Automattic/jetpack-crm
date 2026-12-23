@@ -134,6 +134,29 @@ function zeroBSCRM_page_exportRecords() {
 	Export Tools -> Actual Export File
 	====================================================== */
 
+/**
+ * Keeps only the requested export fields the export page offers for an object type.
+ *
+ * The page lists its fields with `zeroBSCRM_export_produceAvailableFields()`, which leaves out
+ * the blocked ones. The request that makes the file takes its field keys from the form, so it
+ * has to check them against the same list. The page's `ID` option arrives as `id`, which is
+ * accepted for the same reason; `owner` is `zbs_owner` in the model, so it is offered as it is.
+ *
+ * @param string[] $fields      Field keys requested.
+ * @param int      $obj_type_id Object type ID.
+ * @return string[] The keys that are offered, in the order requested.
+ */
+function jpcrm_export_filter_requested_fields( $fields, $obj_type_id ) {
+
+	$available = array_map( 'strval', array_keys( zeroBSCRM_export_produceAvailableFields( $obj_type_id ) ) );
+
+	if ( in_array( 'ID', $available, true ) ) {
+		$available[] = 'id';
+	}
+
+	return array_values( array_intersect( array_filter( (array) $fields, 'is_string' ), $available ) );
+}
+
 function jpcrm_export_process_file_export() {
 
 	global $zbs;
@@ -165,7 +188,9 @@ function jpcrm_export_process_file_export() {
 		if ( isset( $_POST['jpcrm-export-request-objtype'] ) ) {
 
 			$potentialObjTypeID = (int) $_POST['jpcrm-export-request-objtype'];
-			if ( $zbs->DAL->isValidObjTypeID( $potentialObjTypeID ) ) {
+			// Valid, and one the user has access to: the export page already refuses the others,
+			// but this request is made from whichever export page the user can open.
+			if ( $zbs->DAL->isValidObjTypeID( $potentialObjTypeID ) && zeroBSCRM_permsObjType( $potentialObjTypeID ) ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase,WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
 				$obj_type_id = $potentialObjTypeID;
 			}
 		}
@@ -229,6 +254,12 @@ function jpcrm_export_process_file_export() {
 					}
 				}
 			}
+		}
+
+		// Only fields the export page offers for this type, so internal columns it hides
+		// (and anything made up) cannot be asked for.
+		if ( $obj_type_id > 0 ) {
+			$fields = jpcrm_export_filter_requested_fields( $fields, $obj_type_id );
 		}
 
 			// == / Param Retrieve =============================================

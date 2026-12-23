@@ -132,7 +132,8 @@ class Wordpress_User_Integration {
 			// first name
 			if ( isset( $new_user_data['first_name'] ) ) {
 
-				$new_first_name = $new_user_data['first_name'];
+				// XML-RPC wp.editProfile hands profile_update the unsanitised value (core only sanitises what it stores as user meta), so clean it here.
+				$new_first_name = sanitize_text_field( $new_user_data['first_name'] );
 				if ( $contact['fname'] != $new_first_name ) {
 
 					// add limitedFields change
@@ -154,7 +155,7 @@ class Wordpress_User_Integration {
 			// last name
 			if ( isset( $new_user_data['last_name'] ) ) {
 
-				$new_last_name = $new_user_data['last_name'];
+				$new_last_name = sanitize_text_field( $new_user_data['last_name'] );
 				if ( $contact['lname'] != $new_last_name ) {
 
 					// add limitedFields change

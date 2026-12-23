@@ -1142,6 +1142,123 @@ function jpcrm_dompdf_assist_validate_remote_uri( string $uri ) {
 	return array( false, 'Remote file requested from a disallowed host.' );
 }
 
+/**
+ * Whether an IP address is a public (globally routable) one.
+ *
+ * `FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE` covers RFC 1918, loopback and
+ * link-local, but not shared address space (100.64.0.0/10, where cloud metadata services such
+ * as 100.100.100.200 live), benchmark and protocol-assignment ranges, or the IPv6 forms that
+ * carry an IPv4 address (NAT64, IPv4-mapped, 6to4), which reach that IPv4 host. So the address
+ * is checked against an explicit list of ranges as well, and an IPv6 address that embeds an
+ * IPv4 one is judged by the IPv4 address inside it.
+ *
+ * @param string $ip An IPv4 or IPv6 address, without brackets.
+ * @return bool True only for an address that is public.
+ */
+function jpcrm_ip_is_public( $ip ) {
+
+	if ( ! is_string( $ip ) || false === filter_var( $ip, FILTER_VALIDATE_IP ) ) {
+		return false;
+	}
+
+	$packed = inet_pton( $ip );
+	if ( false === $packed ) {
+		return false;
+	}
+
+	// IPv4.
+	if ( 4 === strlen( $packed ) ) {
+
+		// IPv4 ranges that are not public, as [ network, prefix length ].
+		$non_public_ranges = array(
+			array( '0.0.0.0', 8 ),        // "This" network.
+			array( '10.0.0.0', 8 ),       // Private.
+			array( '100.64.0.0', 10 ),    // Shared address space (carrier-grade NAT, some cloud metadata services).
+			array( '127.0.0.0', 8 ),      // Loopback.
+			array( '169.254.0.0', 16 ),   // Link-local, incl. cloud metadata.
+			array( '172.16.0.0', 12 ),    // Private.
+			array( '192.0.0.0', 24 ),     // IETF protocol assignments.
+			array( '192.0.2.0', 24 ),     // Documentation.
+			array( '192.88.99.0', 24 ),   // Former 6to4 relay anycast.
+			array( '192.168.0.0', 16 ),   // Private.
+			array( '198.18.0.0', 15 ),    // Benchmarking.
+			array( '198.51.100.0', 24 ),  // Documentation.
+			array( '203.0.113.0', 24 ),   // Documentation.
+			array( '224.0.0.0', 4 ),      // Multicast.
+			array( '240.0.0.0', 4 ),      // Reserved, incl. broadcast.
+		);
+
+		$ip_number = unpack( 'N', $packed )[1];
+		foreach ( $non_public_ranges as $range ) {
+			$network = unpack( 'N', inet_pton( $range[0] ) )[1];
+			$mask    = -1 << ( 32 - $range[1] );
+			if ( ( $ip_number & $mask ) === ( $network & $mask ) ) {
+				return false;
+			}
+		}
+
+		// The built-in check as well, and PHP 8.2's global-range check where there is one.
+		$flags = FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE;
+		if ( defined( 'FILTER_FLAG_GLOBAL_RANGE' ) ) {
+			$flags |= FILTER_FLAG_GLOBAL_RANGE;
+		}
+
+		return false !== filter_var( $ip, FILTER_VALIDATE_IP, $flags );
+	}
+
+	// IPv6. Anything that carries an IPv4 address is judged by that address.
+	$hex = bin2hex( $packed );
+
+	// ::/128 and ::1/128.
+	if ( '00000000000000000000000000000000' === $hex || '00000000000000000000000000000001' === $hex ) {
+		return false;
+	}
+
+	$embedded = null;
+	if ( 0 === strpos( $hex, '00000000000000000000ffff' ) || 0 === strpos( $hex, '000000000000000000000000' ) ) {
+		// IPv4-mapped (::ffff:a.b.c.d) and IPv4-compatible (::a.b.c.d).
+		$embedded = substr( $packed, 12, 4 );
+	} elseif ( 0 === strpos( $hex, '0064ff9b' . str_repeat( '0', 16 ) ) ) {
+		// NAT64, 64:ff9b::/96.
+		$embedded = substr( $packed, 12, 4 );
+	} elseif ( 0 === strpos( $hex, '0064ff9b0001' ) ) {
+		// Local-use NAT64, 64:ff9b:1::/48: the IPv4 address sits in a position that depends on the
+		// prefix length, and the range is not for the public internet, so none of it is public.
+		return false;
+	} elseif ( 0 === strpos( $hex, '2002' ) ) {
+		// 6to4, 2002::/16, carries the IPv4 address in the next 32 bits.
+		$embedded = substr( $packed, 2, 4 );
+	} elseif ( 0 === strpos( $hex, '20010000' ) ) {
+		// Teredo, 2001::/32.
+		return false;
+	}
+
+	if ( null !== $embedded ) {
+		return jpcrm_ip_is_public( inet_ntop( $embedded ) );
+	}
+
+	// Other IPv6 ranges that are not public.
+	$first_byte = hexdec( substr( $hex, 0, 2 ) );
+	if ( ( $first_byte & 0xFE ) === 0xFC || 0xFF === $first_byte ) {
+		return false;
+	}
+	// fe80::/10: top ten bits 1111 1110 10.
+	if ( 0xFE === $first_byte && ( hexdec( substr( $hex, 2, 2 ) ) & 0xC0 ) === 0x80 ) {
+		return false;
+	}
+	// 100::/64 (discard-only), 2001:db8::/32 (documentation), 2001::/23 (IETF protocol assignments).
+	if ( 0 === strpos( $hex, '0100000000000000' ) || 0 === strpos( $hex, '20010db8' ) || ( 0 === strpos( $hex, '2001' ) && ( hexdec( substr( $hex, 4, 4 ) ) & 0xFE00 ) === 0 ) ) {
+		return false;
+	}
+
+	$flags = FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE;
+	if ( defined( 'FILTER_FLAG_GLOBAL_RANGE' ) ) {
+		$flags |= FILTER_FLAG_GLOBAL_RANGE;
+	}
+
+	return false !== filter_var( $ip, FILTER_VALIDATE_IP, $flags );
+}
+
 /*
  * Returns true only if the URI is an http(s) URL whose host resolves exclusively
  * to public (globally-routable) IPs. Rejects hosts that resolve to any private,
@@ -1190,12 +1307,9 @@ function jpcrm_url_resolves_to_public_host( string $uri ) {
 		return false;
 	}
 
+	// Any address that is not public fails the whole URI closed.
 	foreach ( $ips as $ip ) {
-		// FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE returns false for
-		// private and reserved ranges (RFC 1918, loopback, link-local and other
-		// non-routable/reserved IPv4 and IPv6 addresses). Any such hit fails the
-		// whole URI closed.
-		if ( ! filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE ) ) {
+		if ( ! jpcrm_ip_is_public( $ip ) ) {
 			return false;
 		}
 	}
@@ -1741,17 +1855,45 @@ function jpcrm_generate_pdf( $html, $pdf_filename ) {
 		return false;
 	}
 
-	$pdf_path = $temp_dir['path'] . '/' . $pdf_filename;
+	// This folder sits under the content URL and only .htaccess (which some servers ignore)
+	// keeps it private, so the file gets a name nobody can guess. The name the PDF is known by
+	// to the person receiving it is `$pdf_filename`: see `jpcrm_pdf_display_name()`.
+	$pdf_path = $temp_dir['path'] . '/' . wp_generate_password( 20, false ) . '-' . sanitize_file_name( $pdf_filename );
 
 	// build PDF
 	$dompdf = $zbs->pdf_engine();
 	$dompdf->loadHtml( $html, 'UTF-8' );
 	$dompdf->render();
 
+	// If the request ends before whoever asked for the PDF has deleted it (a mail send that
+	// times out or dies, an aborted download), do not leave it behind.
+	register_shutdown_function(
+		static function () use ( $pdf_path ) {
+			if ( file_exists( $pdf_path ) ) {
+				wp_delete_file( $pdf_path );
+			}
+		}
+	);
+
 	// save the pdf file on the server
 	file_put_contents( $pdf_path, $dompdf->output() ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 
 	return $pdf_path;
+}
+
+/**
+ * The name a PDF made by `jpcrm_generate_pdf()` is known by to whoever receives it.
+ *
+ * The file on disk has a random prefix, so its name cannot be guessed; this strips it.
+ *
+ * @param string $pdf_path Path returned by `jpcrm_generate_pdf()`.
+ * @return string e.g. `invoice-12.pdf`.
+ */
+function jpcrm_pdf_display_name( $pdf_path ) {
+	$name = basename( $pdf_path );
+
+	// The prefix is letters and digits, then a hyphen.
+	return preg_replace( '/^[A-Za-z0-9]{20}-/', '', $name );
 }
 
 /**

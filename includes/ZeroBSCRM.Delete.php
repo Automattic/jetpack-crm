@@ -121,6 +121,12 @@ class zeroBSCRM_Delete {
 			$this->canDelete = false;
 		}
 
+		// With Contact Assignment on, deleting follows the same rule as editing: a record that
+		// belongs to someone else is theirs (or an administrator's) to delete.
+		if ( $this->canDelete && ! jpcrm_current_user_can_modify_object( $this->objTypeID, $this->objID ) ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase,WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
+			$this->canDelete = false; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+		}
+
 		// anything to save?
 		if ( $this->canDelete ) {
 			$this->catchPost();

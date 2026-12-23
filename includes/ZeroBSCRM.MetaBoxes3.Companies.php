@@ -251,6 +251,7 @@ class zeroBS__Metabox_Company extends zeroBS__Metabox {
 			// retrieve data in format
 			// ... by using zeroBS_buildCompanyMeta, custom fields are 'dealt with' automatically
 			$dataArr = zeroBS_buildCompanyMeta( $_POST );
+			$dataArr = jpcrm_keep_system_columns( ZBS_TYPE_COMPANY, $company_id, $dataArr ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
 
 			// Use the tag-class function to retrieve any tags so we can add inline.
 			// Save tags against objid

@@ -1445,7 +1445,7 @@ function zeroBSCRM_mailDelivery_checkSMTPDetails( $sendFromName = '', $sendFromE
  * Attachments are file paths, or arrays of a file path and the name to show for it,
  * as passed to the other delivery methods.
  *
- * @since $$next-version$$
+ * @since 6.8.8
  *
  * @param array $args {
  *     Message details.

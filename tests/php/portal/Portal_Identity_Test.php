@@ -310,12 +310,13 @@ class Portal_Identity_Test extends JPCRM_Base_Integration_TestCase {
 	}
 
 	/**
-	 * @testdox An administrator changing a user's address confirms it, and the contact follows.
+	 * @testdox An administrator changing a confirmed user's address confirms the new one, and the contact follows.
 	 */
-	#[TestDox( 'An administrator changing a user\'s address confirms it, and the contact follows.' )]
+	#[TestDox( 'An administrator changing a confirmed user\'s address confirms the new one, and the contact follows.' )]
 	public function test_admin_change_confirms_and_moves_the_contact() {
 		$user_id    = $this->user( 'alex@example.test' );
 		$contact_id = $this->contact( 'alex@example.test', $user_id );
+		$this->confirm_user_email( $user_id );
 
 		wp_set_current_user( $this->user( 'admin@example.test', 'administrator' ) );
 		wp_update_user(
@@ -328,6 +329,31 @@ class Portal_Identity_Test extends JPCRM_Base_Integration_TestCase {
 		$this->assertSame( 'alex@new.example.test', $this->contact_email( $contact_id ) );
 		$this->assertSame( $contact_id, jpcrm_portal_contact_id_for_user( $user_id ) );
 		$this->assertEmpty( $this->sent, 'A confirmation email was sent for a change an administrator made.' );
+	}
+
+	/**
+	 * @testdox An administrator changing the address of a user who never confirmed theirs does not move the contact their account was linked to.
+	 */
+	#[TestDox( 'An administrator changing the address of a user who never confirmed theirs does not move the contact their account was linked to.' )]
+	public function test_admin_change_does_not_move_a_contact_for_an_unconfirmed_address() {
+		// A store customer registers with somebody else's address. Syncing their first order
+		// links that contact to their account, on the unverified address alone.
+		$attacker_id = $this->user( 'victim@example.test' );
+		$contact_id  = $this->contact( 'victim@example.test', $attacker_id );
+		$this->assertSame( 0, jpcrm_portal_contact_id_for_user( $attacker_id ), 'An unconfirmed user was treated as their linked contact.' );
+
+		// Support changes the address on request.
+		wp_set_current_user( $this->user( 'admin@example.test', 'administrator' ) );
+		wp_update_user(
+			array(
+				'ID'         => $attacker_id,
+				'user_email' => 'attacker@example.net',
+			)
+		);
+
+		$this->assertSame( 'victim@example.test', $this->contact_email( $contact_id ), 'The contact moved to the address of a user who never confirmed theirs.' );
+		$this->assertSame( 0, jpcrm_portal_contact_id_for_user( $attacker_id ), 'The user became a contact they never proved they were.' );
+		$this->assertTrue( jpcrm_portal_email_is_confirmed( $attacker_id ), 'The new address an administrator set was not confirmed.' );
 	}
 
 	/**

@@ -52,7 +52,7 @@ function jpcrm_quote_generate_posted_pdf() {
 		$pdf_path = jpcrm_quote_generate_pdf( $quote_id );
 
 		if ( $pdf_path !== false ) {
-			$pdf_filename = basename( $pdf_path );
+			$pdf_filename = jpcrm_pdf_display_name( $pdf_path );
 
 			// output the PDF
 			header( 'Content-type: application/pdf' );

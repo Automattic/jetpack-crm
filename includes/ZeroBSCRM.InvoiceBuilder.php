@@ -236,7 +236,7 @@ function zbs_invoice_generate_pdf() {
 
 		if ( $pdf_path !== false ) {
 
-			$pdf_filename = basename( $pdf_path );
+			$pdf_filename = jpcrm_pdf_display_name( $pdf_path );
 
 			// print the pdf file to the screen for saving
 			header( 'Content-type: application/pdf' );
@@ -322,7 +322,7 @@ function zeroBSCRM_invoicing_generateStatementPDF( $contactID = -1, $returnPDF =
 
 	// Build the PDF in the CRM's private working folder.
 	// phpcs:disable WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- legacy names.
-	$statementFilename = jpcrm_generate_pdf( $html, wp_generate_password( 14, false ) . '-statement-' . $contactID . '.pdf' );
+	$statementFilename = jpcrm_generate_pdf( $html, 'statement-' . $contactID . '.pdf' );
 
 	if ( $statementFilename && file_exists( $statementFilename ) ) {
 		// phpcs:enable WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
@@ -856,6 +856,11 @@ function zeroBSCRM_invoicing_generateInvoiceHTML( $invoice_id = -1, $template = 
 		// object type flag used downstream, I wonder if we should put these in at the DAL level..
 		$inv_to['objtype'] = ZBS_TYPE_CONTACT;
 	}
+
+	// The recipient's details are text a customer may have supplied. They go into the invoice, and
+	// the notification email is run through the placeholder engine again, so keep them from carrying
+	// placeholders of their own.
+	$inv_to = jpcrm_neutralise_placeholder_tokens( $inv_to );
 
 	// is this stored same format?
 	$zbs_invoice_hours_or_quantity = $invoice['hours_or_quantity'];

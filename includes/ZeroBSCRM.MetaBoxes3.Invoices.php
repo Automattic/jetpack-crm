@@ -190,6 +190,7 @@ class zeroBS__Metabox_Invoice extends zeroBS__Metabox {
 			$autoGenAutonumbers = true; // generate if not set :)
 			$removeEmpties      = false; // req for autoGenAutonumbers
 			$invoice            = zeroBS_buildObjArr( $_POST, array(), 'zbsi_', '', $removeEmpties, ZBS_TYPE_INVOICE, $autoGenAutonumbers );
+			$invoice            = jpcrm_keep_system_columns( ZBS_TYPE_INVOICE, $invoiceID, $invoice ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
 
 			// Use the tag-class function to retrieve any tags so we can add inline.
 			// Save tags against objid

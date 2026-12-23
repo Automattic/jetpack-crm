@@ -442,6 +442,7 @@ class zeroBS__Metabox_Transaction extends zeroBS__Metabox {
 				// ====== DAL 3 way
 				$autoGenAutonumbers = true; // generate if not set
 				$transaction        = zeroBS_buildObjArr( $_POST, array(), 'zbst_', '', false, ZBS_TYPE_TRANSACTION, $autoGenAutonumbers );
+				$transaction        = jpcrm_keep_system_columns( ZBS_TYPE_TRANSACTION, $transactionID, $transaction ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
 
 				// Use the tag-class function to retrieve any tags so we can add inline.
 				// Save tags against objid

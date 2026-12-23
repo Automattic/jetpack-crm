@@ -343,7 +343,8 @@ function zeroBSCRM_replace_customer_placeholders( $html = '', $cID = -1, $contac
 		// replace all placeholders :)
 		$newHTML = $html;
 		foreach ( $contact as $k => $v ) {
-			$newHTML = str_replace( '##CONTACT-' . strtoupper( $k ) . '##', $v, $newHTML );
+			// A contact's values are text a customer may have supplied, so they cannot bring placeholders of their own.
+			$newHTML = str_replace( '##CONTACT-' . strtoupper( $k ) . '##', jpcrm_neutralise_placeholder_tokens( $v ), $newHTML ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
 		}
 		$html = $newHTML;
 

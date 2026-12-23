@@ -206,21 +206,17 @@ class zeroBSCRM_Edit {
 		// get current user
 		$current_user_id = get_current_user_id();
 
+		// Whose records these are is decided in one place, for every page and request that changes one.
+		if ( ! jpcrm_current_user_can_modify_object( $this->objTypeID, $this->objID ) ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+
+			// owners can't be changed with user's perms, so denied msg
+			// Translators: %s is the object type (for example transaction, quote, invoice).
+			$this->preCheckFail( sprintf( __( 'You do not have permission to edit this %s.', 'zero-bs-crm' ), $zbs->DAL->typeStr( $this->objTypeID ) ) ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+			return false;
+
+		}
+
 		if ( $obj_owner > 0 && $obj_owner != $current_user_id || $obj_owner == -1 ) { // phpcs:ignore Universal.Operators.StrictComparisons.LooseNotEqual,Universal.Operators.StrictComparisons.LooseEqual -- see below.
-				// not current user
-				// does user have perms to edit?
-				$can_edit_all_contacts = current_user_can( 'admin_zerobs_customers' ) && $zbs->settings->get( 'perusercustomers' ) == 0; // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual,WordPress.WP.Capabilities.Unknown  -- this was defined in ZeroBSCRM.Permissions.php.
-				$can_give_ownership    = $zbs->settings->get( 'usercangiveownership' ) == 1; // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual -- also above, there is the chance the numbers could be strings here, as expected elsewhere in the plugin.
-				$can_change_owner      = ( $can_give_ownership || current_user_can( 'manage_options' ) || $can_edit_all_contacts );
-
-			if ( ! $can_change_owner ) {
-
-					// owners can't be changed with user's perms, so denied msg
-					// Translators: %s is the object type (for example transaction, quote, invoice).
-					$this->preCheckFail( sprintf( __( 'You do not have permission to edit this %s.', 'zero-bs-crm' ), $zbs->DAL->typeStr( $this->objTypeID ) ) ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
-					return false;
-
-			}
 			if ( ! $this->has_permissions_to_edit ) {
 				// user does not have a role which can edit this object type
 				$this->preCheckFail( sprintf( __( 'You do not have permission to edit this %s.', 'zero-bs-crm' ), $zbs->DAL->typeStr( $this->objTypeID ) ) );

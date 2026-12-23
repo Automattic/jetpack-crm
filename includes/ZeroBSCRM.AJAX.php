@@ -323,6 +323,24 @@ function zeroBSCRM_removeFile() {
 				$fileType = sanitize_text_field( $_POST['zbsfType'] ); // assured as checked by if above (customer, quotes, invoices)
 				$zbsDel   = sanitize_text_field( $_POST['zbsDel'] );
 
+				// Files belong to a record, so removing one follows the rule for changing that record.
+				$file_type_ids = array(
+					'customer' => ZBS_TYPE_CONTACT,
+					'company'  => ZBS_TYPE_COMPANY,
+					'quotes'   => ZBS_TYPE_QUOTE,
+					'invoices' => ZBS_TYPE_INVOICE,
+				);
+				if ( ! isset( $file_type_ids[ $fileType ] ) || ! jpcrm_current_user_can_modify_object( $file_type_ids[ $fileType ], $objectID ) ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
+					wp_send_json(
+						array(
+							'res'    => false,
+							'errors' => array(),
+						),
+						403,
+						JSON_UNESCAPED_SLASHES
+					);
+				}
+
 				// } potentially csv of to-delete
 				if ( strpos( '#' . $zbsDel, ',' ) > 0 ) {
 					$delFiles = explode( ',', $zbsDel );
@@ -439,11 +457,19 @@ function zeroBSCRM_AJAX_addLog() {
 		$zbsNoteObjType = zeroBSCRM_textProcess( $_POST['zbsnobjtype'] );
 	}
 
-	// optional: logid to overwrite:
-	$zbsNoteIDtoUpdate = -1;
-	if ( ! empty( $_POST['zbsnoverwriteid'] ) ) {
-		$zbsNoteIDtoUpdate = (int) $_POST['zbsnoverwriteid'];
+	// A log can only be added to an object type the user has access to (the check above is
+	// for contacts alone, and the type comes from the request).
+	if ( ! zeroBSCRM_permsObjType( $zbs->DAL->objTypeID( $zbsNoteObjType ) ) ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase,WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+		wp_send_json( array( 'processed' => -1 ), 403, JSON_UNESCAPED_SLASHES );
 	}
+
+	// A log is part of the record it is on, so adding one follows the rule for changing that record.
+	if ( ! empty( $zbsNoteAgainstPostID ) && ! jpcrm_current_user_can_modify_object( $zbs->DAL->objTypeID( $zbsNoteObjType ), $zbsNoteAgainstPostID ) ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase,WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+		wp_send_json( array( 'processed' => -1 ), 403, JSON_UNESCAPED_SLASHES );
+	}
+
+	// This only ever adds. Changing an existing log is `zbsupdatelog`, which needs the
+	// log-edit permission; no CRM script sends an id to overwrite here.
 
 	$pinned = empty( $_POST['pinned'] ) ? -1 : 1;
 
@@ -457,7 +483,7 @@ function zeroBSCRM_AJAX_addLog() {
 		// Only raw checked... but proceed. (ADD or Update?) (if $zbsNoteIDtoUpdate = -1 it'll add, else it'll overwrite)
 		$res = zeroBS_addUpdateLog(
 			$zbsNoteAgainstPostID,
-			$zbsNoteIDtoUpdate,
+			-1,
 			-1,
 			array(
 				// Anything here will get wrapped into an array and added as the meta vals
@@ -519,6 +545,32 @@ function zeroBSCRM_AJAX_updateLog() {
 	if ( ! empty( $_POST['zbsnobjtype'] ) ) {
 		$zbsNoteObjType = zeroBSCRM_textProcess( $_POST['zbsnobjtype'] );
 	}
+
+	// phpcs:disable WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- these variables are named earlier in this function.
+	// As adding: only for an object type the user has access to.
+	$zbs_note_obj_type_id = $zbs->DAL->objTypeID( $zbsNoteObjType ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+	if ( ! zeroBSCRM_permsObjType( $zbs_note_obj_type_id ) ) {
+		wp_send_json( array( 'processed' => -1 ), 403, JSON_UNESCAPED_SLASHES );
+	}
+
+	// A log is part of the record it is on, so changing one follows the rule for changing that record.
+	if ( ! empty( $zbsNoteAgainstPostID ) && ! jpcrm_current_user_can_modify_object( $zbs_note_obj_type_id, $zbsNoteAgainstPostID ) ) {
+		wp_send_json( array( 'processed' => -1 ), 403, JSON_UNESCAPED_SLASHES );
+	}
+
+	// The log has to be one of the object it is said to belong to, so this cannot move or
+	// rewrite a log on some other object.
+	if ( ! empty( $zbsNoteID ) && $zbsNoteID > 0 ) {
+		$existing_log = $zbs->DAL->logs->getLog( array( 'id' => $zbsNoteID ) ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+		if (
+			! is_array( $existing_log )
+			|| (int) $existing_log['objtype'] !== (int) $zbs_note_obj_type_id
+			|| ( ! empty( $zbsNoteAgainstPostID ) && (int) $existing_log['objid'] !== (int) $zbsNoteAgainstPostID )
+		) {
+			wp_send_json( array( 'processed' => -1 ), 403, JSON_UNESCAPED_SLASHES );
+		}
+	}
+	// phpcs:enable WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
 
 	$pinned = empty( $_POST['pinned'] ) ? -1 : 1;
 
@@ -592,6 +644,11 @@ function zeroBSCRM_AJAX_deleteLog() {
 
 		global $zbs;
 
+		// A log is part of the record it is on, so removing one follows the rule for changing that record.
+		if ( ! jpcrm_current_user_can_modify_log( $zbsNoteID ) ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
+			wp_send_json( array( 'processed' => -1 ), 403, JSON_UNESCAPED_SLASHES );
+		}
+
 		// } Brutal
 		$res = $zbs->DAL->logs->deleteLog( array( 'id' => $zbsNoteID ) ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase,WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
 	}
@@ -610,7 +667,7 @@ function jpcrm_ajax_pin_log() {
 	check_ajax_referer( 'zbscrmjs-ajax-nonce-logs', 'sec' );
 
 	if ( ! zeroBSCRM_permsLogsDelete() ) {
-		wp_send_json( array( processed => false ), 403, JSON_UNESCAPED_SLASHES );
+		wp_send_json( array( 'processed' => false ), 403, JSON_UNESCAPED_SLASHES );
 	}
 
 	// Retrieve vars - this allows notes against ALL post types (just by id)
@@ -620,6 +677,11 @@ function jpcrm_ajax_pin_log() {
 	if ( $log_id > 0 ) {
 
 		global $zbs;
+
+		// A log is part of the record it is on, so pinning one follows the rule for changing that record.
+		if ( ! jpcrm_current_user_can_modify_log( $log_id ) ) {
+			wp_send_json( array( 'processed' => false ), 403, JSON_UNESCAPED_SLASHES );
+		}
 
 		// Brutal
 		$res = $zbs->DAL->logs->set_log_pin_status(
@@ -645,7 +707,7 @@ function jpcrm_ajax_unpin_log() {
 	check_ajax_referer( 'zbscrmjs-ajax-nonce-logs', 'sec' );
 
 	if ( ! zeroBSCRM_permsLogsDelete() ) {
-		wp_send_json( array( processed => false ), 403, JSON_UNESCAPED_SLASHES );
+		wp_send_json( array( 'processed' => false ), 403, JSON_UNESCAPED_SLASHES );
 	}
 
 	// Retrieve vars - this allows notes against ALL post types (just by id)
@@ -655,6 +717,11 @@ function jpcrm_ajax_unpin_log() {
 	if ( $log_id > 0 ) {
 
 		global $zbs;
+
+		// A log is part of the record it is on, so pinning one follows the rule for changing that record.
+		if ( ! jpcrm_current_user_can_modify_log( $log_id ) ) {
+			wp_send_json( array( 'processed' => false ), 403, JSON_UNESCAPED_SLASHES );
+		}
 
 		// Brutal
 		$res = $zbs->DAL->logs->set_log_pin_status(
@@ -791,12 +858,13 @@ function ZeroBSCRM_get_quote_template() {
 			// replacements
 			$replacements = $placeholder_templating->get_generic_replacements();
 
+			// (The contact's name is text a customer may have supplied, so it is neutralised: it cannot bring placeholders of its own.)
 			$replacements['quote-title']      = $quote_title;
 			$replacements['quote-value']      = zeroBSCRM_formatCurrency( $quote_val );
 			$replacements['quote-date']       = $quote_date;
 			$replacements['quote-notes']      = $quote_notes;
 			$replacements['biz-state']        = $bizState;
-			$replacements['contact-fullname'] = $customerName;
+			$replacements['contact-fullname'] = jpcrm_neutralise_placeholder_tokens( $customerName ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
 
 			$settings = $zbs->settings->getAll();
 			if ( $settings['currency'] && $settings['currency']['strval'] ) {
@@ -952,15 +1020,10 @@ function jpcrm_ajax_quote_send_email() {
 			// we pass as 2part array so they don't have their funky md5 prefixes..
 			foreach ( $quote['files'] as $file ) {
 
-				$filename = basename( $file['file'] );
-				// if in privatised system, ignore first hash in name
-				if ( isset( $file['priv'] ) ) {
-
-					$filename = substr( $filename, strpos( $filename, '-' ) + 1 );
+				$attachment = jpcrm_mail_attachment_for_file_entry( $file, 'x' );
+				if ( $attachment ) {
+					$attachments[] = $attachment;
 				}
-
-				$attachments[] = array( $file['file'], 'x' . $filename );
-
 			}
 		}
 	}
@@ -974,7 +1037,7 @@ function jpcrm_ajax_quote_send_email() {
 		// attach it
 		if ( $pdf_path !== false ) {
 
-			$attachments[] = array( $pdf_path );
+			$attachments[] = array( $pdf_path, jpcrm_pdf_display_name( $pdf_path ) );
 
 		}
 
@@ -1511,8 +1574,9 @@ function zbs_lead_form_capture() {
 						'update',
 						'zbsc_',
 						// } This endpoint takes submissions from anyone, against any email address,
-						// } so a submission must not reset the status of an existing contact.
-						array( 'status' ),
+						// } so a submission must not reset the status of an existing contact, or
+						// } swap its primary email for an alias it was matched by.
+						array( 'status', 'email' ),
 						$do_not_update_blanks
 					);
 
@@ -1575,7 +1639,7 @@ function zbs_lead_form_capture() {
 						'zbsc_',
 						// } This endpoint takes submissions from anyone, against any email address,
 						// } so a submission may fill these in on an existing contact but not replace them.
-						array( 'fname', 'status' ),
+						array( 'fname', 'status', 'email' ),
 						$do_not_update_blanks
 					);
 
@@ -1623,7 +1687,7 @@ function zbs_lead_form_capture() {
 						'zbsc_',
 						// } This endpoint takes submissions from anyone, against any email address,
 						// } so a submission may fill these in on an existing contact but not replace them.
-						array( 'fname', 'lname', 'status' ),
+						array( 'fname', 'lname', 'status', 'email' ),
 						$do_not_update_blanks
 					);
 
@@ -1719,6 +1783,11 @@ function zeroBSCRM_AJAX_addAlias() {
 		// } Any good?
 	if ( ! empty( $custID ) && ! empty( $alias ) ) {
 
+		// An alias is part of the contact, so adding one follows the rule for changing it.
+		if ( ! jpcrm_current_user_can_modify_object( ZBS_TYPE_CONTACT, $custID ) ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
+			wp_send_json( array( 'err' => 1 ), 403, JSON_UNESCAPED_SLASHES );
+		}
+
 		// check if already exists as alias
 		if ( zeroBS_canUseCustomerAlias( $alias ) == false ) {
 
@@ -1767,6 +1836,11 @@ function zeroBSCRM_AJAX_removeAlias() {
 
 		// } Any good?
 	if ( ! empty( $custID ) && ! empty( $aliasID ) ) {
+
+		// An alias is part of the contact, so removing one follows the rule for changing it.
+		if ( ! jpcrm_current_user_can_modify_object( ZBS_TYPE_CONTACT, $custID ) ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
+			wp_send_json( array( 'err' => 1 ), 403, JSON_UNESCAPED_SLASHES );
+		}
 
 		// NOTE: by passing cust + alias id's, rather than just ALIAS id, we do ANOTHER check to make sure
 		// that user's deleting smt they mean to (this is also pre-emptive for provider-platform + ownership rights)
@@ -3821,6 +3895,26 @@ function zeroBSCRM_AJAX_enactListViewBulkAction() {
 	}
 		$idsToChange = zeroBSCRM_dataIO_postedArrayOfInts( $_POST['ids'] );
 
+		// phpcs:disable Generic.WhiteSpace.ScopeIndent,WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- the surrounding code uses the legacy names and indentation.
+		// Keep only the records this user may act on (jpcrm_current_user_can_modify_object(): the edit page's
+		// rule, whatever the object type), so every action below, merge and delete included, is covered.
+		if ( is_array( $idsToChange ) && count( $idsToChange ) > 0 ) {
+			$bulk_obj_type_id = $zbs->DAL->objTypeID( $objtype ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+			$requested_count  = count( $idsToChange );
+			$idsToChange      = array_values(
+				array_filter(
+					$idsToChange,
+					static function ( $id ) use ( $bulk_obj_type_id ) {
+						return jpcrm_current_user_can_modify_object( $bulk_obj_type_id, (int) $id );
+					}
+				)
+			);
+			if ( 0 === count( $idsToChange ) && $requested_count > 0 ) {
+				wp_send_json_error( array( 'no-action-or-rights' => 1 ), 500, JSON_UNESCAPED_SLASHES );
+			}
+		}
+		// phpcs:enable Generic.WhiteSpace.ScopeIndent,WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
+
 		// Check ID's legit
 		$legitIDs = array(); if ( is_array( $idsToChange ) && count( $idsToChange ) > 0 ) {
 		foreach ( $idsToChange as $id ) {
@@ -3839,37 +3933,6 @@ function zeroBSCRM_AJAX_enactListViewBulkAction() {
 			switch ( $objtype ) {
 
 				case 'customer':
-					// Bulk writes follow the same ownership rules as the edit page and
-					// the inline editor (see zeroBSCRM_AJAX_listViewInlineEdit_save()):
-					// without the permission to change owners, a user may only act on
-					// their own or unowned contacts, so filter the IDs to those.
-					$can_edit_all_contacts = current_user_can( 'admin_zerobs_customers' ) && $zbs->settings->get( 'perusercustomers' ) == 0; // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual,WordPress.WP.Capabilities.Unknown  -- capability was defined in ZeroBSCRM.Permissions.php
-					$can_give_ownership    = $zbs->settings->get( 'usercangiveownership' ) == 1; // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual -- the setting may arrive as a string, as elsewhere in the plugin.
-					$can_change_owner      = ( $can_give_ownership || current_user_can( 'manage_options' ) || $can_edit_all_contacts );
-
-					if ( ! $can_change_owner ) {
-
-						$current_user_id = get_current_user_id();
-						$editable_ids    = array();
-
-						foreach ( $legitIDs as $id ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
-
-							$owner = (int) $zbs->DAL->contacts->getContactOwner( $id ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
-
-							if ( ( $owner > 0 && $owner !== $current_user_id ) || $owner === -1 ) {
-								continue;
-							}
-
-							$editable_ids[] = $id;
-						}
-
-						$legitIDs = $editable_ids; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
-
-						if ( count( $legitIDs ) === 0 ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
-							wp_send_json_error( array( 'no-action-or-rights' => 1 ), 500, JSON_UNESCAPED_SLASHES );
-						}
-					}
-
 						// Actions:
 					switch ( $actionstr ) {
 
@@ -3948,6 +4011,10 @@ function zeroBSCRM_AJAX_enactListViewBulkAction() {
 							$dominant = false;
 							if ( isset( $_POST['dominant'] ) && ! empty( $_POST['dominant'] ) ) {
 								$dominant = (int) $_POST['dominant'];
+							}
+							// Both records have to be ones this user may act on (the ids were filtered above).
+							if ( ! in_array( $dominant, $legitIDs, true ) ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
+								$dominant = false;
 							}
 							$slave = false; if ( ! empty( $dominant ) ) {
 
@@ -4927,6 +4994,11 @@ function zeroBSCRM_AJAX_addTag() {
 
 		if ( $objTypeID !== -1 && $objTypeID > 0 ) {
 
+			// Only for an object type this user can manage, as the Tag Manager page requires.
+			if ( ! zeroBSCRM_permsObjType( $objTypeID ) ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
+				wp_send_json_error( array( 'perms' => 1 ), 403, JSON_UNESCAPED_SLASHES );
+			}
+
 			// addtag to (OBJ) (WILL BE DAL2)
 			$tagID = $zbs->DAL->addUpdateTag(
 				array(
@@ -4995,6 +5067,12 @@ function zeroBSCRM_AJAX_deleteTag() {
 		global $zbs;
 
 		if ( $objTagID !== -1 && $objTagID > 0 ) {
+
+			// Only a tag on an object type this user can manage, as the Tag Manager page requires.
+			$tag = $zbs->DAL->getTag( $objTagID ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase,WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+			if ( ! is_array( $tag ) || ! isset( $tag['objtype'] ) || ! zeroBSCRM_permsObjType( (int) $tag['objtype'] ) ) {
+				wp_send_json_error( array( 'perms' => 1 ), 403, JSON_UNESCAPED_SLASHES );
+			}
 
 			// addtag to (OBJ) (WILL BE DAL2)
 			$res = $zbs->DAL->deleteTag(
@@ -5228,22 +5306,13 @@ function zeroBSCRM_AJAX_listViewInlineEdit_save() {
 			// } check deets
 			if ( $id > 0 && ! empty( $field ) ) {
 
-				// This endpoint writes the same fields as the edit page, so it enforces
-				// the same ownership rules (see ZeroBSCRM.Edit.php and
-				// ZeroBSCRM.MetaBoxes3.Contacts.php): a contact owned by another user
-				// (or by nobody) may only be changed by a user who could change its
-				// owner, and reassignment itself always needs that permission.
-				$can_edit_all_contacts = current_user_can( 'admin_zerobs_customers' ) && $zbs->settings->get( 'perusercustomers' ) == 0; // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual,WordPress.WP.Capabilities.Unknown  -- capability was defined in ZeroBSCRM.Permissions.php
-				$can_give_ownership    = $zbs->settings->get( 'usercangiveownership' ) == 1; // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual -- the setting may arrive as a string, as elsewhere in the plugin.
-				$can_change_owner      = ( $can_give_ownership || current_user_can( 'manage_options' ) || $can_edit_all_contacts );
+				// This endpoint writes the same fields as the edit page, so it enforces the same ownership
+				// rule (jpcrm_current_user_can_modify_object()), and reassignment itself needs the permission
+				// to change owners.
+				$can_change_owner = jpcrm_current_user_can_change_owner();
 
-				if ( ! $can_change_owner ) {
-
-					$owner = (int) $zbs->DAL->contacts->getContactOwner( $id ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
-
-					if ( ( $owner > 0 && $owner !== get_current_user_id() ) || $owner === -1 ) {
-						wp_send_json_error( array( 'no-action-or-rights' => 1 ), 500, JSON_UNESCAPED_SLASHES );
-					}
+				if ( ! jpcrm_current_user_can_modify_object( ZBS_TYPE_CONTACT, $id ) ) {
+					wp_send_json_error( array( 'no-action-or-rights' => 1 ), 500, JSON_UNESCAPED_SLASHES );
 				}
 
 				$success = false;
@@ -5387,17 +5456,12 @@ function zeroBSCRM_AJAX_sendInvoiceEmail_v3( $email = '', $invoiceID = -1, $atta
 
 				// cycle through files + add as attachments
 				// we pass as 2part array so they don't have their funky md5 prefixes..
-				foreach ( $invoice['files'] as $invFile ) {
+				foreach ( $invoice['files'] as $inv_file ) {
 
-					$filename = basename( $invFile['file'] );
-					// if in privatised system, ignore first hash in name
-					if ( isset( $invFile['priv'] ) ) {
-
-						$filename = substr( $filename, strpos( $filename, '-' ) + 1 );
+					$attachment = jpcrm_mail_attachment_for_file_entry( $inv_file, 'x' );
+					if ( $attachment ) {
+						$attachments[] = $attachment;
 					}
-
-					$attachments[] = array( $invFile['file'], 'x' . $filename );
-
 				}
 			}
 		}
@@ -5413,7 +5477,7 @@ function zeroBSCRM_AJAX_sendInvoiceEmail_v3( $email = '', $invoiceID = -1, $atta
 			if ( $pdf_path !== false ) {
 
 				// attach inv
-				$attachments[] = array( $pdf_path );
+				$attachments[] = array( $pdf_path, jpcrm_pdf_display_name( $pdf_path ) );
 
 			}
 
@@ -5646,6 +5710,13 @@ function zbs_invoice_send_test_invoice() {
 		die( 0 );
 	}
 
+	global $zbs;
+
+	// The id has to be an invoice.
+	if ( ! is_array( $zbs->DAL->invoices->getInvoice( $zbs_invID ) ) ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase,WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
+		wp_send_json_error( array( 'message' => __( 'Not an invoice', 'zero-bs-crm' ) ), 400, JSON_UNESCAPED_SLASHES );
+	}
+
 	$body = zeroBSCRM_invoice_generateNotificationHTML( $zbs_invID, true );
 
 	$biz_name  = zeroBSCRM_getSetting( 'businessname' );
@@ -5655,33 +5726,17 @@ function zbs_invoice_send_test_invoice() {
 	$headers     = array( 'Content-Type: text/html; charset=UTF-8' );
 	$attachments = array();
 
-	/*
-	WH did unbeknownst, separately //invoice attachments (actually called invoices but these now can be things like toggl timesheet reports(?) or T&Cs....
-	$zbsCustomerInvoices = get_post_meta($zbs_invID, 'zbs_customer_invoices', true);
-	foreach($zbsCustomerInvoices as $invoice){
-		$attachments[] = $invoice['file'];
-	}
-	*/
-		// Attachments?
-		$attachments        = array();
-		$zbsSendAttachments = get_post_meta( $zbs_invID, 'zbs_inv_sendattachments', true );
-	if ( $zbsSendAttachments == '1' ) {
-		$invFiles = get_post_meta( $zbs_invID, 'zbs_customer_invoices', true );
-		if ( is_array( $invFiles ) && count( $invFiles ) > 0 ) {
-
-			// cycle through files + add as attachments
-			// we pass as 2part array so they don't have their funky md5 prefixes..
-			foreach ( $invFiles as $invFile ) {
-
-				$filename = basename( $invFile['file'] );
-				// if in privatised system, ignore first hash in name
-				if ( isset( $invFile['priv'] ) ) {
-
-					$filename = substr( $filename, strpos( $filename, '-' ) + 1 );
+	// Attach the invoice's own files, if asked, the way sending the invoice does. These come
+	// from the CRM's records of the invoice (and are checked as files the CRM stores): the id
+	// has to be an invoice, not any post, and nothing is read from post meta.
+	if ( isset( $_POST['attachassoc'] ) && 1 === (int) $_POST['attachassoc'] ) {
+		$invoice = $zbs->DAL->invoices->getInvoice( $zbs_invID, array( 'withFiles' => true ) ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase,WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
+		if ( is_array( $invoice ) && ! empty( $invoice['files'] ) && is_array( $invoice['files'] ) ) {
+			foreach ( $invoice['files'] as $inv_file ) {
+				$attachment = jpcrm_mail_attachment_for_file_entry( $inv_file );
+				if ( $attachment ) {
+					$attachments[] = $attachment;
 				}
-
-				$attachments[] = array( $invFile['file'], $filename );
-
 			}
 		}
 	}
@@ -5839,6 +5894,11 @@ function zeroBSCRM_ajax_mark_task_complete() {
 
 		$status  = (int) $_POST['status'];
 		$task_id = (int) $_POST['taskID'];
+
+		// A task assigned to someone else is theirs to complete (or an administrator's) when Contact Assignment is on.
+		if ( ! jpcrm_current_user_can_modify_object( ZBS_TYPE_TASK, $task_id ) ) {
+			wp_send_json_error( array( 'permission_error' => 1 ), 403, JSON_UNESCAPED_SLASHES );
+		}
 
 		if ( $zbs->DAL->events->setEventCompleteness( $task_id, $status ) ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
 

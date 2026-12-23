@@ -327,6 +327,7 @@ class zeroBS__Metabox_Contact extends zeroBS__Metabox {
 			}
 
 			$dataArr = zeroBS_buildContactMeta( $_POST );
+			$dataArr = jpcrm_keep_system_columns( ZBS_TYPE_CONTACT, $contact_id, $dataArr ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
 
 			// Use the tag-class function to retrieve any tags so we can add inline.
 			// Save tags against objid
@@ -337,9 +338,8 @@ class zeroBS__Metabox_Contact extends zeroBS__Metabox {
 			// Only allow an existing contact to change owners if they have permission to do so.
 			if ( $contact_id > -1 ) {
 
-				$can_edit_all_contacts = current_user_can( 'admin_zerobs_customers' ) && $zbs->settings->get( 'perusercustomers' ) == 0; // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual,WordPress.WP.Capabilities.Unknown  -- capability was defined in ZeroBSCRM.Permissions.php
-				$can_give_ownership    = $zbs->settings->get( 'usercangiveownership' ) == 1; // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual -- also above, there is the chance the numbers could be strings here, as expected elsewhere in the plugin.
-				$can_change_owner      = ( $can_give_ownership || current_user_can( 'manage_options' ) || $can_edit_all_contacts );
+				// One rule for who may change an owner, shared with the edit pages: see jpcrm_current_user_can_change_owner().
+				$can_change_owner = jpcrm_current_user_can_change_owner();
 				if ( $can_change_owner ) {
 
 					if ( isset( $_POST['zerobscrm-owner'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- todo - noted in zero-bs-crm 2457.

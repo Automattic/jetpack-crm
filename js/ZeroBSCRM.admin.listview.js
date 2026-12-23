@@ -163,18 +163,18 @@ function jpcrm_listview_generate_current_filter_url( withoutSort ) {
 	}
 
 	if ( cur_tag ) {
-		url += '&zbs_tag=' + cur_tag;
+		url += '&zbs_tag=' + encodeURIComponent( cur_tag );
 	}
 
 	if ( cur_quickfilter ) {
-		url += '&quickfilters=' + cur_quickfilter;
+		url += '&quickfilters=' + encodeURIComponent( cur_quickfilter );
 	}
 
 	if ( cur_sort && ! withoutSort ) {
-		url += '&sort=' + cur_sort;
+		url += '&sort=' + encodeURIComponent( cur_sort );
 
 		if ( cur_sort_dir ) {
-			url += '&sortdirection=' + cur_sort_dir;
+			url += '&sortdirection=' + encodeURIComponent( cur_sort_dir );
 		}
 	}
 
@@ -600,52 +600,61 @@ function jpcrm_update_listview_pagination() {
 		pages_to_add = [ 1, '...', cur_page - 1, cur_page, cur_page + 1, '...', total_pages ];
 	}
 
-	let html = '<jpcrm-pagination>';
-
-	// link previous if available
-	if ( cur_page === 1 ) {
-		html += '<span class="disabled dashicons dashicons-arrow-left-alt2"></span>';
-	} else {
-		html +=
-			'<a href="' +
-			cur_base_URL +
-			'&paged=' +
-			( cur_page - 1 ) +
-			'"><span class="dashicons dashicons-arrow-left-alt2"></span></a>';
-	}
-
-	for ( let i = 0; i < pages_to_add.length; i++ ) {
-		if ( pages_to_add[ i ] === '...' ) {
-			html += '<span class="ellipsis">...</span>';
-		} else {
-			html +=
-				'<a' +
-				( pages_to_add[ i ] === cur_page ? ' class="active"' : '' ) +
-				' href="' +
-				cur_base_URL +
-				'&paged=' +
-				pages_to_add[ i ] +
-				'">' +
-				pages_to_add[ i ] +
-				'</a>';
+	// The links carry the current filters, so build them with the DOM rather than as an HTML
+	// string: whatever is in the filters then can never become markup.
+	const make_page_link = ( page, class_name, child ) => {
+		const link = document.createElement( 'a' );
+		if ( class_name ) {
+			link.className = class_name;
 		}
-	}
+		link.href = cur_base_URL + '&paged=' + page;
+		link.appendChild( child );
+		return link;
+	};
+	const make_arrow = ( direction, disabled ) => {
+		const arrow = document.createElement( 'span' );
+		arrow.className = ( disabled ? 'disabled ' : '' ) + 'dashicons dashicons-arrow-' + direction + '-alt2';
+		return arrow;
+	};
 
-	// link next if available
-	if ( total_pages === cur_page ) {
-		html += '<span class="disabled dashicons dashicons-arrow-right-alt2"></span>';
-	} else {
-		html +=
-			'<a href="' +
-			cur_base_URL +
-			'&paged=' +
-			( cur_page + 1 ) +
-			'"><span class="dashicons dashicons-arrow-right-alt2"></span></a>';
-	}
+	const build_pagination = () => {
+		const pagination = document.createElement( 'jpcrm-pagination' );
 
-	html += '</jpcrm-pagination>';
+		// link previous if available
+		if ( cur_page === 1 ) {
+			pagination.appendChild( make_arrow( 'left', true ) );
+		} else {
+			pagination.appendChild( make_page_link( cur_page - 1, '', make_arrow( 'left', false ) ) );
+		}
 
-	pagination_els.forEach( element => ( element.innerHTML = html ) );
+		for ( let i = 0; i < pages_to_add.length; i++ ) {
+			if ( pages_to_add[ i ] === '...' ) {
+				const ellipsis = document.createElement( 'span' );
+				ellipsis.className = 'ellipsis';
+				ellipsis.textContent = '...';
+				pagination.appendChild( ellipsis );
+			} else {
+				pagination.appendChild(
+					make_page_link(
+						pages_to_add[ i ],
+						pages_to_add[ i ] === cur_page ? 'active' : '',
+						document.createTextNode( String( pages_to_add[ i ] ) )
+					)
+				);
+			}
+		}
+
+		// link next if available
+		if ( total_pages === cur_page ) {
+			pagination.appendChild( make_arrow( 'right', true ) );
+		} else {
+			pagination.appendChild( make_page_link( cur_page + 1, '', make_arrow( 'right', false ) ) );
+		}
+
+		return pagination;
+	};
+
+	pagination_els.forEach( element => element.replaceChildren( build_pagination() ) );
 }
 
 function jpcrm_listview_header() {
@@ -1672,7 +1681,15 @@ function zeroBSCRMJS_listView_customer_bulkActionFire_merge() {
 	const selectedCusts = zeroBSCRMJS_listView_bulkActionsGetCheckedIncNames();
 	let selectHTML = '<select id="zbsbulkactionmergemaster">';
 	jQuery.each( selectedCusts, function ( ind, ele ) {
-		selectHTML += '<option value="' + ele.id + '">' + ele.name + ' (#' + ele.id + ')</option>';
+		selectHTML +=
+			'<option value="' +
+			jpcrm.esc_attr( ele.id ) +
+			'">' +
+			jpcrm.escTextWithDecode( ele.name ) +
+			' (#' +
+			jpcrm.esc_html( ele.id ) +
+			')' +
+			'</option>';
 	} );
 	selectHTML += '</select>';
 
@@ -5683,6 +5700,7 @@ if ( typeof module !== 'undefined' ) {
 	module.exports = {
 		zeroBSCRMJS_initListView,
 		jpcrm_listview_generate_current_filter_url,
+		jpcrm_update_listview_pagination,
 		zeroBSCRMJS_updateListViewColumnsVar,
 		zeroBSCRMJS_updateListViewColumns,
 		zeroBSCRMJS_retrieveListViewData,

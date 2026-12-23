@@ -793,8 +793,8 @@ class zbsDAL {
 			if ( isset( $ownerID ) && $ownerID == $potentialOwnerID ) {
 				return true;
 			}
-			// no owner owns this!
-			elseif ( $allowNoOwnerAccess && $potentialOwner === -1 ) { // phpcs:ignore VariableAnalysis.CodeAnalysis.VariableAnalysis.UndefinedVariable,WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
+			// No owner owns this (-1 and 0 both mean nobody).
+			elseif ( $allowNoOwnerAccess && ( ! isset( $ownerID ) || (int) $ownerID < 1 ) ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
 				return true;
 			}
 		}

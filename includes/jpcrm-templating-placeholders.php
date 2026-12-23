@@ -49,6 +49,35 @@ defined( 'ZEROBSCRM_PATH' ) || exit( 0 );
  * @access   public
  * @see      https://kb.jetpackcrm.com
  */
+/**
+ * Makes text that a customer supplied safe to put into a template.
+ *
+ * Placeholders are replaced one after another over the same string, and some documents are
+ * run through the engine again (an invoice email is), so a `##TOKEN##` inside a customer's
+ * name or address would be expanded as though the template had put it there, and could pull
+ * in values the customer should not see, such as the staff member the contact is assigned to.
+ * A zero-width space after any `#` that is followed by another one means no run of `##` is
+ * left to start or end a token, and the text reads the same.
+ *
+ * @param mixed $value A string, or an array of values (as a contact is).
+ * @return mixed The same, with `##` broken up in every string.
+ */
+function jpcrm_neutralise_placeholder_tokens( $value ) {
+
+	if ( is_array( $value ) ) {
+		foreach ( $value as $key => $item ) {
+			$value[ $key ] = jpcrm_neutralise_placeholder_tokens( $item );
+		}
+		return $value;
+	}
+
+	if ( is_string( $value ) && false !== strpos( $value, '##' ) ) {
+		return preg_replace( '/#(?=#)/', "#\u{200B}", $value );
+	}
+
+	return $value;
+}
+
 class jpcrm_templating_placeholders {
 
 		// default set of placeholders, to get amended on init (Custom fields etc.)
@@ -1765,7 +1794,12 @@ class jpcrm_templating_placeholders {
 
 					if ( isset( $replacement_objects[ $object_type_id ][ $field_name ] ) && ! empty( $replacement_objects[ $object_type_id ][ $field_name ] ) ) {
 
-						// successful find
+						// successful find. A contact's or company's values are text a customer may have
+						// supplied, so they must not be able to carry a placeholder of their own.
+						if ( in_array( $object_type_id, array( ZBS_TYPE_CONTACT, ZBS_TYPE_COMPANY ), true ) ) {
+							return jpcrm_neutralise_placeholder_tokens( $replacement_objects[ $object_type_id ][ $field_name ] );
+						}
+
 						return $replacement_objects[ $object_type_id ][ $field_name ];
 
 					}

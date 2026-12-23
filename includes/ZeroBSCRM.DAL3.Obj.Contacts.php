@@ -2780,6 +2780,13 @@ class zbsDAL_contacts extends zbsDAL_ObjectLayer {
 						continue;
 					}
 
+					// The link to a WordPress user says who the contact is, so it is never "filled in when
+					// blank": a contact that is not linked (-1, 0 or NULL, which older rows hold) stays unlinked.
+					if ( 'wpid' === $protected_field ) {
+						$data['wpid'] = ( isset( $existing_contact['wpid'] ) && '' !== $existing_contact['wpid'] ) ? $existing_contact['wpid'] : -1;
+						continue;
+					}
+
 					$stored_field = isset( $stored_field_names[ $protected_field ] ) ? $stored_field_names[ $protected_field ] : $protected_field;
 
 					// Nothing on record yet, so let it be filled in.
@@ -5707,7 +5714,7 @@ class zbsDAL_contacts extends zbsDAL_ObjectLayer {
 			$resArr['mobtel']  = isset( $resArr['mobtel'] ) ? esc_js( $resArr['mobtel'] ) : '';
 			// phpcs:enable
 
-			return $resArr;
+			return jpcrm_list_view_trim_nested_records( $resArr ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
 		}
 
 		return false;

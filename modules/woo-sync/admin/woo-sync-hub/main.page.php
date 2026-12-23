@@ -30,7 +30,7 @@ function jpcrm_woosync_render_hub_page() {
 		// Show message: are you sure?
 		$html  = '<p>' . __( 'This will restart syncing your WooCommerce orders from scratch, using your current settings.', 'zero-bs-crm' ) . '</p>';
 		$html .= '<p>' . __( 'This will not remove any existing orders or data, but it will update objects if they are reimported and have since changed.', 'zero-bs-crm' ) . '</p>';
-		$html .= '<p><a href="' . jpcrm_esc_link( $zbs->modules->woosync->slugs['hub'] . '&definitely_restart_sync=1' ) . '" class="ui button teal">' . __( 'Yes, do a full resync', 'zero-bs-crm' ) . '</a>&nbsp;&nbsp;<a href="' . jpcrm_esc_link( $zbs->modules->woosync->slugs['hub'] ) . '" class="ui button red">' . __( 'No, cancel and go back to hub', 'zero-bs-crm' ) . '</a></p>';
+		$html .= '<p><a href="' . esc_url( wp_nonce_url( jpcrm_esc_link( $zbs->modules->woosync->slugs['hub'] . '&definitely_restart_sync=1' ), 'jpcrm-woosync-restart-sync' ) ) . '" class="ui button teal">' . __( 'Yes, do a full resync', 'zero-bs-crm' ) . '</a>&nbsp;&nbsp;<a href="' . jpcrm_esc_link( $zbs->modules->woosync->slugs['hub'] ) . '" class="ui button red">' . __( 'No, cancel and go back to hub', 'zero-bs-crm' ) . '</a></p>';
 
 		echo zeroBSCRM_UI2_messageHTML( 'warning', __( 'Want to restart your sync?', 'zero-bs-crm' ), $html, 'info' );
 		exit( 0 );
@@ -39,6 +39,9 @@ function jpcrm_woosync_render_hub_page() {
 
 	// intercept for actual restart of initial sync
 	if ( isset( $_GET['definitely_restart_sync'] ) ) {
+
+		// This restarts every store's import, so it needs the nonce the confirmation link carries.
+		check_admin_referer( 'jpcrm-woosync-restart-sync' );
 
 		// restart all!
 		if ( is_array( $sync_sites ) ) {
@@ -59,6 +62,9 @@ function jpcrm_woosync_render_hub_page() {
 
 	// intercept for debug, if we have $_GET['debug_sync'], call that
 	if ( isset( $_GET['debug_sync'] ) ) {
+
+		// The debug page runs a sync, so it needs a nonce too.
+		check_admin_referer( 'jpcrm-woosync-debug-sync' );
 
 		// render debug mode sync page
 		jpcrm_woosync_render_hub_page_debug_mode();
@@ -287,7 +293,7 @@ function jpcrm_woosync_render_hub_page() {
 							<p class="jpcrm-woosync-recap">
 								<?php esc_html_e( 'Setup Type:', 'zero-bs-crm' ); ?> 
 								<?php echo esc_html( $wc_setup_type_text ); ?>
-								<span id="jpcrm-woosync-stat-last-order-synced"><?php echo $jpcrm_woo_latest_stats['last_order_synced']; ?></span>
+								<span id="jpcrm-woosync-stat-last-order-synced"><?php echo wp_kses_post( $jpcrm_woo_latest_stats['last_order_synced'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built by get_crm_woo_latest_woo_transaction_string(), which escapes the order values; this keeps its link and line break. ?></span>
 							</p>
 							<br>
 							<span id="jpcrm-woosync-status-long-text"><?php echo esc_html( $initial_action ); ?></span>
@@ -405,7 +411,7 @@ function jpcrm_woosync_render_hub_page() {
 			}
 			?>
 			| <a href="<?php echo jpcrm_esc_link( $zbs->modules->woosync->slugs['hub'] . '&restart_sync=1' ); ?>"><?php esc_html_e( 'Restart Sync', 'zero-bs-crm' ); ?></a>
-			| <a href="<?php echo jpcrm_esc_link( $zbs->modules->woosync->slugs['hub'] . '&debug_sync=1' ); ?>"><?php esc_html_e( 'Run Sync debug', 'zero-bs-crm' ); ?></a>
+			| <a href="<?php echo esc_url( wp_nonce_url( jpcrm_esc_link( $zbs->modules->woosync->slugs['hub'] . '&debug_sync=1' ), 'jpcrm-woosync-debug-sync' ) ); ?>"><?php esc_html_e( 'Run Sync debug', 'zero-bs-crm' ); ?></a>
 		</div>
 	</div>
 		<?php

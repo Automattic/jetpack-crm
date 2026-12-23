@@ -358,20 +358,146 @@ class Import_Created_Contact_Test extends JPCRM_Base_Integration_TestCase {
 	}
 
 	/**
-	 * @testdox An order with a WooCommerce account behind it still updates freely.
+	 * Order data for an order placed from a given WordPress account.
+	 *
+	 * @param int    $user_id WordPress user the order belongs to.
+	 * @param string $email   Contact email on the order, the account's own address.
+	 *
+	 * @return array
 	 */
-	#[TestDox( 'An order with a WooCommerce account behind it still updates freely.' )]
-	public function test_an_account_order_is_never_protected() {
+	private function account_order_data( $user_id, $email ) {
+		return array(
+			'contact' => array(
+				'email'   => $email,
+				'wpid'    => $user_id,
+				'fname'   => 'Mallory',
+				'lname'   => 'Attacker',
+				'addr1'   => '1 Evil Street',
+				'hometel' => '000',
+			),
+		);
+	}
 
-		$job = $this->job();
+	/**
+	 * @testdox An order from the account a contact is linked to still updates freely.
+	 */
+	#[TestDox( 'An order from the account a contact is linked to still updates freely.' )]
+	public function test_an_order_from_the_linked_account_is_never_protected() {
 
+		$job        = $this->live_order_job();
+		$user_id    = self::factory()->user->create( array( 'user_email' => 'jane@example.test' ) );
 		$contact_id = $this->add_contact( array( 'email' => 'jane@example.test' ) );
+		zeroBS_setCustomerWPID( $contact_id, $user_id );
 
 		$this->assertSame(
 			array(),
-			$job->fields_to_protect( $this->order_data( false ), $contact_id ),
-			'The account says whose details these are, so they should keep updating.'
+			$job->fields_to_protect( $this->account_order_data( $user_id, 'jane@example.test' ), $contact_id ),
+			'The contact is the account\'s own, so its details should keep updating.'
 		);
+	}
+
+	/**
+	 * @testdox An order from an account that has confirmed its email address still updates freely.
+	 */
+	#[TestDox( 'An order from an account that has confirmed its email address still updates freely.' )]
+	public function test_an_order_from_a_confirmed_account_is_never_protected() {
+
+		$job        = $this->live_order_job();
+		$user_id    = self::factory()->user->create( array( 'user_email' => 'jane@example.test' ) );
+		$contact_id = $this->add_contact( array( 'email' => 'jane@example.test' ) );
+		$this->confirm_user_email( $user_id );
+
+		$this->assertSame(
+			array(),
+			$job->fields_to_protect( $this->account_order_data( $user_id, 'jane@example.test' ), $contact_id )
+		);
+	}
+
+	/**
+	 * @testdox An order that creates the contact has nothing to protect.
+	 */
+	#[TestDox( 'An order that creates the contact has nothing to protect.' )]
+	public function test_an_account_order_that_creates_the_contact_is_never_protected() {
+
+		$job     = $this->live_order_job();
+		$user_id = self::factory()->user->create( array( 'user_email' => 'new@example.test' ) );
+
+		$this->assertSame(
+			array(),
+			$job->fields_to_protect( $this->account_order_data( $user_id, 'new@example.test' ), -1 )
+		);
+	}
+
+	/**
+	 * @testdox An order from an account nobody has vouched for does not replace a contact's details or link to it.
+	 */
+	#[TestDox( 'An order from an account nobody has vouched for does not replace a contact\'s details or link to it.' )]
+	public function test_an_unverified_account_cannot_overwrite_or_claim_a_contact() {
+		global $zbs;
+
+		// A store customer registers with somebody else's address and orders with other details.
+		$job        = $this->live_order_job();
+		$contact_id = $this->add_contact(
+			array(
+				'email'   => 'victim@example.test',
+				'fname'   => 'Vic',
+				'lname'   => 'Tim',
+				'addr1'   => '19 Prospect Hill',
+				'hometel' => '+353 21 427 0000',
+			)
+		);
+		$user_id    = self::factory()->user->create( array( 'user_email' => 'victim@example.test' ) );
+		$order      = $this->account_order_data( $user_id, 'victim@example.test' );
+
+		$fields = $job->fields_to_protect( $order, $contact_id );
+
+		$this->assertContains( 'fname', $fields );
+		$this->assertContains( 'wpid', $fields, 'The account would be linked to a contact it never proved it was.' );
+
+		// The same call the sync makes.
+		$zbs->DAL->contacts->addUpdateContact(
+			array(
+				'data'                       => $order['contact'],
+				'do_not_update_blanks'       => true,
+				'do_not_overwrite_populated' => $fields,
+			)
+		);
+
+		$contact = $zbs->DAL->contacts->getContact( $contact_id );
+		$this->assertSame( 'Vic', $contact['fname'] );
+		$this->assertSame( 'Tim', $contact['lname'] );
+		$this->assertSame( '19 Prospect Hill', $contact['addr1'] );
+		$this->assertSame( '+353 21 427 0000', $contact['hometel'] );
+		$this->assertNotSame( $user_id, (int) $contact['wpid'], 'The contact was linked to the unverified account.' );
+	}
+
+	/**
+	 * @testdox An unverified account is not linked to a contact whose stored link is NULL either.
+	 */
+	#[TestDox( 'An unverified account is not linked to a contact whose stored link is NULL either.' )]
+	public function test_an_unverified_account_is_not_linked_to_a_contact_with_a_null_link() {
+		global $wpdb, $zbs, $ZBSCRM_t; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
+
+		$job        = $this->live_order_job();
+		$contact_id = $this->add_contact( array( 'email' => 'victim@example.test' ) );
+		$user_id    = self::factory()->user->create( array( 'user_email' => 'victim@example.test' ) );
+
+		// Older rows hold NULL, not -1, when a contact was never linked.
+		$wpdb->query( $wpdb->prepare( 'UPDATE ' . $ZBSCRM_t['contacts'] . ' SET zbsc_wpid = NULL WHERE ID = %d', $contact_id ) ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase,WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.NotPrepared
+
+		$order  = $this->account_order_data( $user_id, 'victim@example.test' );
+		$fields = $job->fields_to_protect( $order, $contact_id );
+
+		$zbs->DAL->contacts->addUpdateContact(
+			array(
+				'data'                       => $order['contact'],
+				'do_not_update_blanks'       => true,
+				'do_not_overwrite_populated' => $fields,
+			)
+		);
+
+		$linked = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT zbsc_wpid FROM ' . $ZBSCRM_t['contacts'] . ' WHERE ID = %d', $contact_id ) ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase,WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.NotPrepared
+		$this->assertNotSame( $user_id, $linked, 'The contact was linked to the unverified account.' );
 	}
 
 	/**

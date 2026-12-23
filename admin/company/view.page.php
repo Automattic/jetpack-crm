@@ -16,8 +16,10 @@ function jpcrm_render_company_view_page( $id = -1 ) {
 		global $zbs;
 
 			$use_quotes           = false; // not yet implemented
-			$use_invoices         = zeroBSCRM_getSetting( 'feat_invs' );
-			$use_transactions     = zeroBSCRM_getSetting( 'feat_transactions' );
+			// A tab, count or value for invoices or transactions is only for a user who may view that type
+			// (the lists check the same), as well as when the module is on.
+			$use_invoices         = ( '1' == zeroBSCRM_getSetting( 'feat_invs' ) && zeroBSCRM_permsViewInvoices() ) ? '1' : '0'; // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual
+			$use_transactions     = ( '1' == zeroBSCRM_getSetting( 'feat_transactions' ) && zeroBSCRM_permsViewTransactions() ) ? '1' : '0'; // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual
 			$useTasks             = zeroBSCRM_getSetting( 'feat_calendar' );
 			$second_address_label = zeroBSCRM_getSetting( 'secondaddresslabel' );
 		if ( empty( $second_address_label ) ) {
@@ -26,9 +28,9 @@ function jpcrm_render_company_view_page( $id = -1 ) {
 
 			$args = array(
 				'withCustomFields'           => true,
-				'withQuotes'                 => true,
-				'withInvoices'               => true,
-				'withTransactions'           => true,
+				'withQuotes'                 => zeroBSCRM_permsViewQuotes(),
+				'withInvoices'               => zeroBSCRM_permsViewInvoices(),
+				'withTransactions'           => zeroBSCRM_permsViewTransactions(),
 				'withLogs'                   => true,
 				// 'withLastLog'       => false,
 				'withTags'                   => true,
@@ -249,7 +251,7 @@ function jpcrm_render_company_view_page( $id = -1 ) {
 					<table class="ui fixed single line celled table">
 						<tbody>
 						<?php
-						if ( $use_invoices == '1' || $use_transactions == '1' ) : // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual
+						if ( ( $use_invoices == '1' || $use_transactions == '1' ) && jpcrm_current_user_can_see_total_value() ) : // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual
 							?>
 							<tr>
 								<td class="zbs-view-vital-label"><strong><?php esc_html_e( 'Total Value', 'zero-bs-crm' ); ?><i class="circle info icon link" data-content="<?php esc_attr_e( "The Total Value can be set to include just transaction values, just invoice values, or both together. You can choose how it's calculated by going to the General Settings page.", 'zero-bs-crm' ); ?>" data-position="bottom center"></i></strong></td>
@@ -601,11 +603,12 @@ item"><?php esc_html_e( 'Tasks', 'zero-bs-crm' ); ?></div><?php } ?>
 								</div>
 							<?php endif; ?>
 					</div><?php } ?>
+					<?php if ( $use_transactions == '1' ) { // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual ?>
 					<div class="ui bottom attached 
-					<?php
-					if ( $active_tab === 'transactions' ) {
-						echo 'active ';}
-					?>
+						<?php
+						if ( $active_tab === 'transactions' ) {
+							echo 'active ';}
+						?>
 					tab segment" data-tab="transactions">
 							<?php
 
@@ -708,6 +711,7 @@ item"><?php esc_html_e( 'Tasks', 'zero-bs-crm' ); ?></div><?php } ?>
 								</div>
 							<?php endif; ?>
 					</div>
+					<?php } ?>
 
 					<div class="ui bottom attached tab segment" data-tab="files">
 						<table class="ui celled table unstackable" id="zbsFilesTable" style="margin-bottom:0;">

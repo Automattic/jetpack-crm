@@ -16,6 +16,7 @@ jQuery( function () {
 		// remove URL param to prevent refresh from restarting anew
 		const url = new URL( location );
 		url.searchParams.delete( 'definitely_restart_sync' );
+		url.searchParams.delete( '_wpnonce' );
 		history.replaceState( null, null, url );
 	}
 

@@ -29,7 +29,10 @@ function jpcrm_settings_page_html_woosync_main() {
 	);
 
 	// Act on any edits!
-	if ( isset( $_POST['editwplf'] ) ) {
+	if ( isset( $_POST['editwplf'] ) && zeroBSCRM_isZBSAdminOrAdmin() ) {
+
+		// Check nonce, as the core settings tabs do.
+		check_admin_referer( 'zbs-update-settings-woosync' );
 
 		// Retrieve
 		$updatedSettings = array();
@@ -116,6 +119,7 @@ function jpcrm_settings_page_html_woosync_main() {
 
 	<div id="sbA">
 		<form method="post">
+			<?php wp_nonce_field( 'zbs-update-settings-woosync' ); ?>
 			<input type="hidden" name="editwplf" id="editwplf" value="1" />
 			<table class="table table-bordered table-striped wtab">
 

@@ -1775,62 +1775,46 @@ final class ZeroBSCRM {
 			zeroBSCRM_stopFrontEnd();
 		}
 
-		// } Finally, if it's an edit page for a (obj) which is hard owned by another, redir away
-		// if admin, ignore :)
+		// Finally, if it's an edit page for an object this user may not change (see
+		// jpcrm_current_user_can_modify_object(), which exempts administrators and CRM administrators
+		// and applies only with Contact Assignment on), redirect away.
 		if ( $this->settings->get( 'perusercustomers' ) && ! zeroBSCRM_isZBSAdminOrAdmin() ) {
 
-			// } Using ownership
-			if ( ! $this->settings->get( 'usercangiveownership' ) ) {
+			// Is it one of our DAL3 edit pages?
+			if ( zeroBSCRM_is_zbs_edit_page() ) {
 
-				// } is one of our dal3 edit pages
-				if ( zeroBSCRM_is_zbs_edit_page() ) {
+				// In this specific case we pre-call globalise_vars,
+				// which later gets recalled if on an admin page (but it's safe to do so here too).
+				// This moves any _GET into $zbsPage.
+				$this->globalise_vars();
 
-					// in this specific case we pre-call globalise_vars
-					// ... which later gets recalled if on an admin page (but it's safe to do so here too)
-					// this moves any _GET into $zbsPage
-					$this->globalise_vars();
+				// This allows us to use these.
+				$obj_id       = $this->zbsvar( 'zbsid' ); // -1 or 123 ID.
+				$obj_type_str = $this->zbsvar( 'zbstype' ); // -1 or 'contact'.
 
-					// this allows us to use these:
-					$obj_id       = $this->zbsvar( 'zbsid' ); // -1 or 123 ID
-					$obj_type_str = $this->zbsvar( 'zbstype' ); // -1 or 'contact'
+				// If objtypestr is -1, assume contact (default).
+				if ( $obj_type_str === -1 ) {
+					$obj_type_id = ZBS_TYPE_CONTACT;
+				} else {
+					$obj_type_id = $this->DAL->objTypeID( $obj_type_str ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+				}
 
-					// if objtypestr is -1, assume contact (default)
-					if ( $obj_type_str === -1 ) {
-						$obj_type_id = ZBS_TYPE_CONTACT;
-					} else {
-						$obj_type_id = $this->DAL->objTypeID( $obj_type_str ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
-					}
+				// If this is an edit page with an object ID (so not "new"),
+				// then check ownership.
+				if ( isset( $obj_id ) && $obj_id > 0 && $obj_type_id > 0 ) {
 
-					// if is edit page + has obj id, (e.g. is not "new")
-					// then check ownership
-					if ( isset( $obj_id ) && $obj_id > 0 && $obj_type_id > 0 ) {
+					// If the user lacks the rights, redirect.
+					if ( ! jpcrm_current_user_can_modify_object( $obj_type_id, $obj_id ) ) {
 
-						$is_ownership_valid = $this->DAL->checkObjectOwner( // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
-							array(
+						// Redirect to our "no rights" page.
+						header( 'Location: admin.php?page=' . $this->slugs['zbs-noaccess'] . '&zbsid=' . $obj_id . '&zbstype=' . $obj_type_str );
+						exit( 0 );
 
-								'objID'              => $obj_id,
-								'objTypeID'          => $obj_type_id,
-								'potentialOwnerID'   => get_current_user_id(),
-								'allowNoOwnerAccess' => true, // ?
+					} // / no rights
 
-							)
-						);
+				} // / obj ID
 
-						// } If user ! has rights, redir
-						if ( ! $is_ownership_valid ) {
-
-							// Redirect to our "no rights" page
-							// OLD WAY header("Location: edit.php?post_type=".$postType."&page=".$this->slugs['zbs-noaccess']."&id=".$postID);
-							header( 'Location: admin.php?page=' . $this->slugs['zbs-noaccess'] . '&zbsid=' . $obj_id . '&zbstype=' . $obj_type_str );
-							exit( 0 );
-
-						} // / no rights.
-
-					} // / obj ID
-
-				} // / is edit page
-
-			} // / is setting usercangiveownership
+			} // / is edit page
 
 		} // / !is admin
 

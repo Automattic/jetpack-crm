@@ -516,6 +516,191 @@ function zeroBSCRM_isWPAdmin() {
 	return false;
 }
 
+/**
+ * Whether the current user may change who an object is assigned to.
+ *
+ * That is an administrator or CRM administrator, or anyone when the "Assign Ownership" setting
+ * is on. With Contact Assignment off nothing is assigned, so a contact manager may as before.
+ *
+ * @return bool
+ */
+function jpcrm_current_user_can_change_owner() {
+	global $zbs;
+
+	if ( zeroBSCRM_isZBSAdminOrAdmin() ) {
+		return true;
+	}
+
+	if ( 1 === (int) $zbs->settings->get( 'usercangiveownership' ) ) {
+		return true;
+	}
+
+	return current_user_can( 'admin_zerobs_customers' ) && 0 === (int) $zbs->settings->get( 'perusercustomers' ); // phpcs:ignore WordPress.WP.Capabilities.Unknown -- capability defined in this file.
+}
+
+/**
+ * An owner ID as the ownership rule sees it: the user, or 0 when nobody (or nobody any more) owns it.
+ *
+ * An owner who has since been deleted can no longer act on the record, and a site that has lost the one
+ * other user it had should not find the rest of its team locked out of what that user held, so such a
+ * record counts as unowned. The same goes for -1 and 0.
+ *
+ * @param mixed $owner The stored owner.
+ * @return int WordPress user ID, or 0.
+ */
+function jpcrm_existing_owner_or_none( $owner ) {
+	$owner = (int) $owner;
+
+	if ( $owner < 1 || ! get_userdata( $owner ) ) {
+		return 0;
+	}
+
+	return $owner;
+}
+
+/**
+ * The owner of the contact (or, failing that, the company) a record is linked to.
+ *
+ * @param int $obj_type_id Object type ID of the record (a quote, invoice, transaction or task).
+ * @param int $obj_id      Object ID.
+ * @return int|null The linked record's owner (0 where nobody owns it), or null where the record is not linked to a contact or company.
+ */
+function jpcrm_get_linked_owner_for_object( $obj_type_id, $obj_id ) {
+	global $zbs;
+
+	foreach ( array( ZBS_TYPE_CONTACT, ZBS_TYPE_COMPANY ) as $linked_type_id ) {
+		$linked = $zbs->DAL->getObjsLinkedToObj( // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+			array(
+				'objtypefrom' => (int) $obj_type_id,
+				'objtypeto'   => $linked_type_id,
+				'objfromid'   => (int) $obj_id,
+				'count'       => false,
+			)
+		);
+		if ( is_array( $linked ) && ! empty( $linked[0]['id'] ) ) {
+			return jpcrm_get_ownership_owner_for_object( $linked_type_id, (int) $linked[0]['id'] );
+		}
+	}
+
+	return null;
+}
+
+/**
+ * The user an object's ownership rule is decided by: 0 if it has none.
+ *
+ * For a contact, its owner. For a quote, invoice or transaction, the owner of the contact it is for
+ * (or of its company, if it is for a company), as the edit page has always done; when it has
+ * neither, its own owner. For anything else (a company, a task, ...), its own owner.
+ *
+ * @param int $obj_type_id Object type ID.
+ * @param int $obj_id      Object ID.
+ * @return int The owner's WordPress user ID, or 0 where nobody owns it (-1 and 0 alike).
+ */
+function jpcrm_get_ownership_owner_for_object( $obj_type_id, $obj_id ) {
+	global $zbs;
+
+	$obj_type_id = (int) $obj_type_id;
+	$obj_id      = (int) $obj_id;
+
+	if ( $obj_id < 1 ) {
+		return 0;
+	}
+
+	if ( ZBS_TYPE_CONTACT === $obj_type_id ) {
+		return jpcrm_existing_owner_or_none( $zbs->DAL->contacts->getContactOwner( $obj_id ) ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+	}
+
+	if ( in_array( $obj_type_id, array( ZBS_TYPE_QUOTE, ZBS_TYPE_INVOICE, ZBS_TYPE_TRANSACTION ), true ) ) {
+
+		$linked_owner = jpcrm_get_linked_owner_for_object( $obj_type_id, $obj_id );
+		if ( null !== $linked_owner ) {
+			return $linked_owner;
+		}
+	}
+
+	return jpcrm_existing_owner_or_none(
+		$zbs->DAL->getObjectOwner( // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+			array(
+				'objID'     => $obj_id,
+				'objTypeID' => $obj_type_id,
+			)
+		)
+	);
+}
+
+/**
+ * Whether the current user may change, delete or otherwise act on an existing object.
+ *
+ * The one rule for Contact Assignment (the `perusercustomers` setting), used by the edit pages, the
+ * delete page and every request that changes an object, so they cannot disagree:
+ *
+ * - With Contact Assignment off, nothing is owned, and anyone with access to the type may.
+ * - An administrator or CRM administrator may act on anything.
+ * - Anyone else may act on an object nobody owns, or that they own, or, when the "Assign Ownership"
+ *   setting is on, on any (any contact manager may then assign it to themselves).
+ * - Reading is never restricted: everyone with access to the type sees every record.
+ *
+ * Whose owner counts for a quote, invoice or transaction is the contact's: see
+ * `jpcrm_get_ownership_owner_for_object()`. A task may be changed by whoever it is assigned to or by
+ * the owner of the contact (or company) it is for.
+ *
+ * @param int $obj_type_id Object type ID.
+ * @param int $obj_id      Object ID, or a value below 1 for one that does not exist yet.
+ * @return bool
+ */
+function jpcrm_current_user_can_modify_object( $obj_type_id, $obj_id ) {
+	global $zbs;
+
+	if ( (int) $obj_id < 1 ) {
+		return true;
+	}
+
+	if ( ! (int) $zbs->settings->get( 'perusercustomers' ) ) {
+		return true;
+	}
+
+	if ( jpcrm_current_user_can_change_owner() ) {
+		return true;
+	}
+
+	$owner = jpcrm_get_ownership_owner_for_object( $obj_type_id, $obj_id );
+
+	if ( $owner < 1 || get_current_user_id() === $owner ) {
+		return true;
+	}
+
+	// A task is the work of whoever it is assigned to, and also part of the contact it is for: the
+	// contact's owner is in charge of its linked tasks too, so they may change it as well.
+	if ( ZBS_TYPE_TASK === (int) $obj_type_id ) {
+		$linked_owner = jpcrm_get_linked_owner_for_object( ZBS_TYPE_TASK, $obj_id );
+		if ( null !== $linked_owner ) {
+			return $linked_owner < 1 || get_current_user_id() === $linked_owner;
+		}
+	}
+
+	return false;
+}
+
+/**
+ * Whether the current user may change or remove a log, by the rule for the object it is on.
+ *
+ * @see jpcrm_current_user_can_modify_object()
+ *
+ * @param int $log_id Log ID.
+ * @return bool True too where there is no such log, as there is nothing to protect.
+ */
+function jpcrm_current_user_can_modify_log( $log_id ) {
+	global $zbs;
+
+	$log = $zbs->DAL->logs->getLog( array( 'id' => (int) $log_id ) ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+
+	if ( ! is_array( $log ) || empty( $log['objtype'] ) || empty( $log['objid'] ) ) {
+		return true;
+	}
+
+	return jpcrm_current_user_can_modify_object( (int) $log['objtype'], (int) $log['objid'] );
+}
+
 function zeroBSCRM_isZBSAdminOrAdmin() {
 
 	$cu = wp_get_current_user();

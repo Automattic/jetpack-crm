@@ -177,12 +177,10 @@ function jpcrm_portal_identity_log( $contact_id, $type, $short, $description ) {
  * - When both exist, neither is changed: the user becomes the contact that has
  *   the address, and both records get a note for staff.
  *
- * @param int      $user_id            WordPress user ID.
- * @param string[] $also_previously    Further addresses the user's contact may still hold, besides the
- *                                     one they last confirmed, if it is to follow them.
+ * @param int $user_id WordPress user ID.
  * @return int The contact the user now is, or 0.
  */
-function jpcrm_portal_mark_email_confirmed( $user_id, $also_previously = array() ) {
+function jpcrm_portal_mark_email_confirmed( $user_id ) {
 	global $zbs;
 
 	$user_id = (int) $user_id;
@@ -192,11 +190,10 @@ function jpcrm_portal_mark_email_confirmed( $user_id, $also_previously = array()
 		return 0;
 	}
 
-	// The address they last confirmed comes first: that is the contact they were.
-	$previous_emails = array_merge(
-		array( get_user_meta( $user_id, JPCRM_PORTAL_CONFIRMED_EMAIL_META, true ) ),
-		(array) $also_previously
-	);
+	// The address they last confirmed is the contact they were. An address they never confirmed
+	// proves nothing, however the contact came to be linked to them: syncs link a contact to a
+	// user on an unverified email alone.
+	$previous_emails = array( get_user_meta( $user_id, JPCRM_PORTAL_CONFIRMED_EMAIL_META, true ) );
 
 	update_user_meta( $user_id, JPCRM_PORTAL_CONFIRMED_EMAIL_META, $email );
 	delete_user_meta( $user_id, JPCRM_PORTAL_CONFIRMATION_META );
@@ -513,8 +510,11 @@ function jpcrm_portal_user_needs_email_confirmation() {
 /**
  * An administrator changing somebody else's email address confirms it.
  *
- * This is how a user who can no longer reach their old address gets back in.
- * It runs before the profile sync, which then finds the contact up to date.
+ * This is how a user who can no longer reach their old address gets back in. It runs
+ * before the profile sync, which then finds the contact up to date.
+ *
+ * The contact only follows if the user had confirmed their old address. The old address
+ * of an account that never confirmed it proves nothing about which contact is theirs.
  *
  * @param int     $user_id       WordPress user ID.
  * @param WP_User $old_user_data The user before the update.
@@ -534,7 +534,9 @@ function jpcrm_portal_admin_email_change_confirms( $user_id, $old_user_data ) {
 		return;
 	}
 
-	jpcrm_portal_mark_email_confirmed( $user_id, array( $old_email ) );
+	// Only an address the user had confirmed carries their contact to the new one (see
+	// jpcrm_portal_mark_email_confirmed()). Otherwise this just confirms the new address.
+	jpcrm_portal_mark_email_confirmed( $user_id );
 }
 add_action( 'profile_update', 'jpcrm_portal_admin_email_change_confirms', 5, 2 );
 
