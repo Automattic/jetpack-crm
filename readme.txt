@@ -362,6 +362,31 @@ We offer a full, no-hassle refund within 14 days. You can read more about that, 
 
 
 == Changelog ==
+### 6.8.8 - 2026-12-23
+* Include attachments in emails sent through a Google Mail connection (#116)
+* Show the lead form's success message only for an accepted submission (#117)
+* Keep the Email Manager's reply box in step with the selected thread (#118)
+* Capture phone numbers from Jetpack form phone fields that use the country selector (#112)
+* Run scheduled jobs on sites with Disable Front-End turned on. Jobs missed before the update each run once afterwards, and a long backlog can take a while to clear.
+* Fix WooSync losing external store connections when WooCommerce is activated on the same site. Reconnect lost stores under Store Connections, re-entering any Order Prefix straight away after reconnecting so orders are not imported twice.
+* Tested up to WordPress 7.2 (#115)
+* Apply Contact Assignment consistently when editing, deleting or adding to records
+* Change how WooSync updates existing contacts from account orders
+* Change how Client Portal email changes update contacts
+* Change how public forms update existing contacts by email alias
+* Add an option for the create contact API endpoint to only fill in blank fields
+* Improve list view filter, pagination and data handling
+* Improve handling of names synced from linked WordPress users
+* Improve segment condition handling
+* Improve WooSync order number display
+* Add confirmation checks to WooSync and MailPoet Sync settings and actions
+* Improve permission checks for activity logs, tags, exports, and contact and company pages
+* Improve how edit screens save system fields
+* Improve invoice and quote PDF file and remote image handling
+* Improve email attachment handling
+* Improve placeholder handling in contact values
+* Improve plugin update checks
+
 ### 6.8.7 - 2026-11-17
 * Cover date custom fields in contact merges (#110)
 * Ask for the quote edit capability on the Quote Templates list view (#109)
@@ -412,14 +437,3 @@ We offer a full, no-hassle refund within 14 days. You can read more about that, 
 * Require the dashboard capability for the dashboard data endpoint.
 * Remove an unused invoice AJAX handler.
 * Show the SMS button only to roles permitted to send SMS.
-
-### 6.8.3 - 2026-08-18
-* Fix Activity panel header icon rendering (#37)
-* Don't let self-reported details replace contact fields already filled in (#30)
-* Check that the current user may view a list view type before returning its data. Task and form list views were not checked before.
-* Add a `jpcrm_perms_view_list_type` filter, so a site can grant or deny access to any list view. Use it if custom code shows a task or form list view behind a different capability.
-* Bump @wordpress/theme to 1.0.0 and migrate WPDS token names (#14)
-* CRM: Align admin footer with the unified Jetpack footer (#8)
-* Only accept a recognised sort direction on list views.
-* Require the invoice viewing capability to read invoice data over AJAX.
-* Escape the prefilled company name in the company field.
