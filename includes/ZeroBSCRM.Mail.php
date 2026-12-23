@@ -1439,6 +1439,124 @@ function zeroBSCRM_mailDelivery_checkSMTPDetails( $sendFromName = '', $sendFromE
 	}
 }
 
+/**
+ * Builds the raw MIME message for a Google Mail send.
+ *
+ * Attachments are file paths, or arrays of a file path and the name to show for it,
+ * as passed to the other delivery methods.
+ *
+ * @since $$next-version$$
+ *
+ * @param array $args {
+ *     Message details.
+ *
+ *     @type string      $send_from      From email address.
+ *     @type string      $send_from_name From name.
+ *     @type string      $send_to        Recipient email address.
+ *     @type string      $send_to_name   Recipient name.
+ *     @type string      $subject        Subject.
+ *     @type string      $msg_text       Plain text body, optional.
+ *     @type string      $msg_html       HTML body.
+ *     @type array|false $attachments    Files to attach.
+ * }
+ * @return string|false The message, or false if an attachment cannot be read.
+ */
+function jpcrm_mail_delivery_build_gmail_raw_message( $args ) {
+
+	$args = wp_parse_args(
+		$args,
+		array(
+			'send_from'      => '',
+			'send_from_name' => '',
+			'send_to'        => '',
+			'send_to_name'   => '',
+			'subject'        => '',
+			'msg_text'       => '',
+			'msg_html'       => '',
+			'attachments'    => false,
+		)
+	);
+
+	// Read the attachments first: a file that cannot be read fails the whole message.
+	$attachment_parts = array();
+	if ( is_array( $args['attachments'] ) ) {
+		foreach ( $args['attachments'] as $attachment ) {
+
+			$path = is_array( $attachment ) ? ( $attachment[0] ?? '' ) : $attachment;
+			if ( ! is_string( $path ) || $path === '' || ! is_file( $path ) || ! is_readable( $path ) ) {
+				return false;
+			}
+
+			$contents = file_get_contents( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A local file.
+			if ( $contents === false ) {
+				return false;
+			}
+
+			$name = is_array( $attachment ) && ! empty( $attachment[1] ) ? $attachment[1] : basename( $path );
+			$name = str_replace( array( "\r", "\n", '"', '\\' ), '', (string) $name );
+
+			$file_type = wp_check_filetype( $name );
+			if ( empty( $file_type['type'] ) ) {
+				$file_type = wp_check_filetype( $path );
+			}
+
+			$attachment_parts[] = array(
+				'name'     => $name,
+				'type'     => ! empty( $file_type['type'] ) ? $file_type['type'] : 'application/octet-stream',
+				'contents' => $contents,
+			);
+		}
+	}
+
+	$raw_message  = "From: {$args['send_from_name']} <{$args['send_from']}>\r\n";
+	$raw_message .= "To: {$args['send_to_name']} <{$args['send_to']}>\r\n";
+	$raw_message .= 'Subject: =?utf-8?B?' . base64_encode( (string) $args['subject'] ) . "?=\r\n"; // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
+	$raw_message .= "MIME-Version: 1.0\r\n";
+
+	// The text and HTML versions sit in an "alternative" part (RFC 2046).
+	$alt_boundary = '=-alt-' . uniqid();
+	$body         = 'Content-Type: multipart/alternative; boundary="' . $alt_boundary . '"' . "\r\n";
+
+	if ( ! empty( $args['msg_text'] ) ) {
+		$body .= "\r\n--{$alt_boundary}\r\n";
+		$body .= "Content-Type: text/plain; charset=UTF-8\r\n\r\n";
+		$body .= $args['msg_text'] . "\r\n";
+	}
+
+	$body .= "\r\n--{$alt_boundary}\r\n";
+	$body .= "Content-Type: text/html; charset=UTF-8\r\n\r\n";
+	$body .= $args['msg_html'] . "\r\n";
+	$body .= "\r\n--{$alt_boundary}--\r\n";
+
+	if ( empty( $attachment_parts ) ) {
+		return $raw_message . $body;
+	}
+
+	// With attachments, the alternative part becomes the first part of a "mixed" message.
+	$mixed_boundary = '=-mixed-' . uniqid();
+	$raw_message   .= 'Content-Type: multipart/mixed; boundary="' . $mixed_boundary . '"' . "\r\n";
+	$raw_message   .= "\r\n--{$mixed_boundary}\r\n";
+	$raw_message   .= $body;
+
+	foreach ( $attachment_parts as $part ) {
+		// A name outside ASCII is sent as an encoded word.
+		$encoded_name = $part['name'];
+		if ( preg_match( '/[^\x20-\x7E]/', $encoded_name ) ) {
+			$encoded_name = '=?utf-8?B?' . base64_encode( $encoded_name ) . '?='; // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
+		}
+
+		$raw_message .= "\r\n--{$mixed_boundary}\r\n";
+		$raw_message .= 'Content-Type: ' . $part['type'] . '; name="' . $encoded_name . '"' . "\r\n";
+		$raw_message .= 'Content-Disposition: attachment; filename="' . $encoded_name . '"' . "\r\n";
+		$raw_message .= "Content-Transfer-Encoding: base64\r\n\r\n";
+		$raw_message .= chunk_split( base64_encode( $part['contents'] ), 76, "\r\n" ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
+	}
+
+	$raw_message .= "\r\n--{$mixed_boundary}--\r\n";
+
+	return $raw_message;
+}
+
 /*
 *       Sends an email via Google Mail OAuth 2.0 connection
 */
@@ -1509,31 +1627,35 @@ function jpcrm_mail_delivery_send_via_gmail_oauth( $args ) {
 					echo $msg;
 				}
 
-				// build message
-				// @phan-suppress-next-line PhanTypeSuspiciousStringExpression - These vars are defined at the beginning of the function.
-				$raw_message = "From: {$send_from_name} <{$send_from}>\r\n";
-				// @phan-suppress-next-line PhanTypeSuspiciousStringExpression - These vars are defined at the beginning of the function.
-				$raw_message .= "To: {$send_to_name} <{$send_to}>\r\n";
-				// @phan-suppress-next-line PhanCoalescingAlwaysNull - Phan is understandably confused, but $subject is defined at the beginning of the function.
-				$raw_message .= 'Subject: =?utf-8?B?' . base64_encode( $subject ?? '' ) . "?=\r\n"; // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode,VariableAnalysis.CodeAnalysis.VariableAnalysis.UndefinedVariable
-				$raw_message .= "MIME-Version: 1.0\r\n";
+				// Build the message.
+				$raw_message = jpcrm_mail_delivery_build_gmail_raw_message(
+					array(
+						'send_from'      => $send_from,
+						'send_from_name' => $send_from_name,
+						'send_to'        => $send_to,
+						'send_to_name'   => $send_to_name,
+						'subject'        => $subject,
+						'msg_text'       => $msg_text,
+						'msg_html'       => $msg_html,
+						'attachments'    => $attachments,
+					)
+				);
 
-				// Generate alternative boundary
-				$alt_boundary = '=-alt-' . uniqid(); // unique boundary for the alternative version
-				$raw_message .= 'Content-Type: multipart/alternative; boundary="' . $alt_boundary . '"' . "\r\n";
+				// An attachment that cannot be read stops the send, so the caller hears about it.
+				if ( $raw_message === false ) {
 
-				// First the PLAIN text version (RFC 2046)
-				if ( ! empty( $msg_text ) ) {
-					$raw_message .= "\r\n--{$alt_boundary}\r\n"; // start alt boundary
-					$raw_message .= "Content-Type: text/plain; charset=UTF-8\r\n\r\n";
-					$raw_message .= $msg_text . "\r\n";
+					if ( $debug ) {
+						$msg           = 'Error: an attachment could not be read.<br>';
+						$debug_string .= $msg;
+						echo $msg; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+					}
+
+					if ( $return_debug ) {
+						return 'fail:' . $debug_string;
+					}
+
+					return false;
 				}
-
-				$raw_message .= "\r\n--{$alt_boundary}\r\n"; // start or next alt boundary
-				$raw_message .= "Content-Type: text/html; charset=UTF-8\r\n\r\n";
-				$raw_message .= $msg_html . "\r\n";
-
-				$raw_message .= "\r\n--{$alt_boundary}--\r\n"; // end alt boundary
 
 				// The message needs to be encoded in Base64URL
 				$encoded_message = strtr(
