@@ -164,6 +164,9 @@ jQuery( function ( $ ) {
 
 		$( '#zbs-email-body' ).hide();
 
+		// No replying until the thread that was clicked is the one on show.
+		$( '#zbs-email-send-message-thread' ).hide();
+
 		$( '.zbs-ajax-loading' ).show();
 		$( '.spinner-gif' ).show();
 
@@ -179,6 +182,10 @@ jQuery( function ( $ ) {
 			sec: window.zbs_root.zbsnonce,
 		};
 
+		// Each click is numbered, so an answer can tell whether it is still the one wanted.
+		window.jpcrm_email_panel_request = ( window.jpcrm_email_panel_request || 0 ) + 1;
+		const this_request = window.jpcrm_email_panel_request;
+
 		// Send it Pat :D
 		jQuery.ajax( {
 			type: 'POST',
@@ -187,6 +194,11 @@ jQuery( function ( $ ) {
 			dataType: 'json',
 			timeout: 20000,
 			success: function ( response ) {
+				// Another thread has been clicked since: this answer is for one no longer on show.
+				if ( this_request !== window.jpcrm_email_panel_request ) {
+					return;
+				}
+
 				//populate the data in the customer panel
 				$( '#panel-customer-avatar' ).html( response.avatar );
 				$( '#panel-name' ).text( response.customer.fname + ' ' + response.customer.lname );
@@ -307,6 +319,11 @@ jQuery( function ( $ ) {
 				$( '#zbs-email-send-message-thread' ).show();
 			},
 			error: function () {
+				// As above: a failure for a thread no longer on show says nothing about this one.
+				if ( this_request !== window.jpcrm_email_panel_request ) {
+					return;
+				}
+
 				$( '.mark-complete-task button' ).removeClass( 'disabled' );
 
 				// WH: there was no error catching here, added (plz do in future)
