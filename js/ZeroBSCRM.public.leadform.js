@@ -137,6 +137,9 @@ jQuery( function () {
 						t.pid = parseInt( window.zbscrmJSFormspid );
 					}
 
+					// a new go: clear what the last one said
+					jQuery( '.zbscrmFrontEndForm .zbsForm_error' ).hide();
+
 					// no errors, sub
 					zbscrm_JS_leadformcapture( zbs_form_id, zbs_ajaxurl, t );
 				} else {
@@ -171,27 +174,68 @@ function zbscrm_JS_leadformcapture( zbs_form_id, zbs_ajaxurl, t ) {
 		data: t,
 		dataType: 'json',
 	} );
-	i.done( function () {
-		// localising (this pulls the id from parent func into here, so we can use it!)
-		const zbs_form_id_l2 = zbs_form_id_l;
-
-		// Debug console.log('FINI!',[e,zbs_form_id_l,zbs_form_id_l2]);
-
-		// wh modified, slide up form, slide down success
-		jQuery( '.zbsFormWrap', jQuery( '#zbs_form_' + zbs_form_id_l2 ) ).slideUp();
-		jQuery( '.zbsForm_success', jQuery( '#zbs_form_' + zbs_form_id_l2 ) ).slideDown();
+	i.done( function ( response ) {
+		// A refused submission still arrives as a finished request, so the answer decides what the visitor sees.
+		if ( zbscrm_JS_leadform_was_accepted( response ) ) {
+			// slide up form, slide down success
+			jQuery( '.zbsFormWrap', jQuery( '#zbs_form_' + zbs_form_id_l ) ).slideUp();
+			jQuery( '.zbsForm_success', jQuery( '#zbs_form_' + zbs_form_id_l ) ).slideDown();
+		} else {
+			zbscrm_JS_leadform_show_error( zbs_form_id_l );
+		}
 
 		// turn off blocker
 		window.zbsCRMFormsBlocker = false;
 	} );
 	i.fail( function () {
-		// Needs proper exposing here
-		// #NEEDSERRORMSG
-		// Debug console.log(e)
+		zbscrm_JS_leadform_show_error( zbs_form_id_l );
 
 		// turn off blocker
 		window.zbsCRMFormsBlocker = false;
 	} );
+}
+
+/**
+ * Whether the answer to a submission says it was taken.
+ *
+ * A submission caught by the hidden field is answered like an accepted one,
+ * so whatever filled that field in learns nothing from the form.
+ *
+ * @param {object} response - The answer from the server.
+ * @return {boolean} True if the form should show its success message.
+ */
+function zbscrm_JS_leadform_was_accepted( response ) {
+	if ( ! response || typeof response !== 'object' ) {
+		return false;
+	}
+
+	return response.code === 'success' || response.code === 'honey';
+}
+
+/**
+ * Tell the visitor their details were not sent, and leave the form ready for another go.
+ *
+ * @param {string|number} zbs_form_id - The form's ID.
+ */
+function zbscrm_JS_leadform_show_error( zbs_form_id ) {
+	const form_wrap = jQuery( '.zbsFormWrap', jQuery( '#zbs_form_' + zbs_form_id ) );
+
+	let message = 'Sorry, your details could not be sent. Please try again.';
+	if ( typeof window.zbscrmFormsL10n !== 'undefined' && window.zbscrmFormsL10n.submit_error ) {
+		message = window.zbscrmFormsL10n.submit_error;
+	}
+
+	let error = jQuery( '.zbsForm_error', form_wrap );
+	if ( error.length === 0 ) {
+		error = jQuery( '<div class="zbsForm_error" role="alert"></div>' );
+		jQuery( '.send', form_wrap ).after( error );
+	}
+	error.text( message ).show();
+
+	// A captcha answer can only be checked once, so ask for a new one.
+	if ( typeof window.zbscrmReCaptcha !== 'undefined' && typeof grecaptcha !== 'undefined' ) {
+		grecaptcha.reset();
+	}
 }
 
 //http://stackoverflow.com/questions/46155/validate-email-address-in-javascript
@@ -233,6 +277,7 @@ function zbscrm_JS_leadformview( zbs_form_id, zbs_ajaxurl ) {
 if ( typeof module !== 'undefined' ) {
 	module.exports = {
 		zbscrm_JS_leadformcapture,
+		zbscrm_JS_leadform_was_accepted,
 		zbscrm_JS_validateEmail,
 		zbscrm_JS_leadformview,
 	};

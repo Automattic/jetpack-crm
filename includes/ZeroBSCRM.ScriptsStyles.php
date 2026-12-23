@@ -694,6 +694,13 @@ function zeroBSCRM_forms_scriptsStylesRegister() {
 
 	// js
 	wp_register_script( 'zbsfrontendformsjs', plugins_url( '/js/ZeroBSCRM.public.leadform' . wp_scripts_get_suffix() . '.js', ZBS_ROOTFILE ), array( 'jquery' ), $zbs::VERSION );
+	wp_localize_script(
+		'zbsfrontendformsjs',
+		'zbscrmFormsL10n',
+		array(
+			'submit_error' => __( 'Sorry, your details could not be sent. Please try again.', 'zero-bs-crm' ),
+		)
+	);
 
 	// css
 	wp_register_style( 'zbsfrontendformscss', plugins_url( '/css/ZeroBSCRM.public.frontendforms' . wp_scripts_get_suffix() . '.css', ZBS_ROOTFILE ), array(), $zbs::VERSION );
