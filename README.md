@@ -74,8 +74,8 @@ run that finds nothing says `No PHP changes found.`; a run that finds something
 exits non-zero.
 
 `make lint` covers what you have committed on this branch. Uncommitted work is
-`make lint-staged` and `make lint-unstaged`. Neither phpcs nor phpunit runs in
-CI yet, so these are local-only.
+`make lint-staged` and `make lint-unstaged`. CI runs phpcs on the lines a PR
+changes, and the PHPUnit and Jest suites, on every PR against `trunk`.
 
 ### Working in a git worktree
 
