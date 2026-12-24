@@ -29,7 +29,7 @@ abstract class JPCRM_Base_Integration_TestCase extends JPCRM_Base_TestCase {
 
 		parent::tear_down();
 
-		zeroBSCRM_database_reset( false );
+		JPCRM_Test_Database::reset();
 	}
 
 	/**
