@@ -15,15 +15,15 @@ Repeat both steps until only minor findings, or none, are left. Fix the bugs you
 
 ### Test your change
 
-Set up the site as below, then run `make lint` and `make test`, plus `npm run test:js` if you changed JavaScript. `make lint` only checks committed changes, so commit first. Passing tests aren't enough, so try the change on a running site before you ask for review, and again after changes from review. For a bug, reproduce it first, then check that the fix makes it go away. For a feature, go through what the issue asks for. A change that can't affect a running site, such as tests or tooling, doesn't need the site check, but still needs the lint and test commands. Only a docs-only change can skip those too. Say so in the PR description if you skip either.
+Set up the site as below, then run `make lint` and `make test`, plus `npm run test:js` if you changed JavaScript. `make lint` checks committed changes against your local `trunk`, so commit first and make sure `trunk` is up to date, or it reports other people's changes. Passing tests aren't enough, so try the change on a running site before you ask for review, and again after changes from review. For a bug, reproduce it first, then check that the fix makes it go away. For a feature, go through what the issue asks for. A change that can't affect a running site, such as tests or tooling, doesn't need the site check, but still needs the lint and test commands. Only a docs-only change can skip those too. Say so in the PR description if you skip either.
 
 To set up the site, from the main checkout:
 
-1. Run `make install`, then `npm run build`. Most built files aren't in git, and without them the plugin's scripts and styles don't load. Build again after changing JavaScript or Sass, or the site keeps running the old code.
+1. Run `make install`, then `npm run build`. Most built files aren't in git, and without them the plugin's styles and some third-party scripts don't load. Build again after changing Sass or CSS, or the site keeps the old styles. It loads the plugin's JavaScript unminified, so that doesn't need a rebuild.
 2. Check `docker ps`. All checkouts share the `zero-bs-crm` Docker project name, so if `zero-bs-crm` containers are already running and you didn't start them from this checkout, ask the contributor first.
-3. Run `make up`. The site is at http://localhost:8888 (admin/password), and the PHPUnit site is on port 8889. If another project is using either port, set both `WP_ENV_PORT=8890` and `WP_ENV_TESTS_PORT=8891` on `make up` and every later `make` command that uses the site, including `make test`.
+3. Run `make up`. The site is at http://localhost:8888 (admin/password), and the PHPUnit site is on port 8889. If another project is using either port, run `WP_ENV_PORT=8890 WP_ENV_TESTS_PORT=8891 make up` instead, and use the same variables every time you run `make up`. The other `make` commands don't need them.
 
-In a git worktree, `make test` tests the worktree's code, but the site runs the main checkout's. Don't run `make up` in the worktree: `make test` can't find its files then. To try the change on the site, commit it, run `git checkout --detach <branch>` in the main checkout, and build there. If the main checkout has uncommitted changes, ask the contributor first.
+Create git worktrees under `.claude/worktrees/` and run `make worktree-link` once in each. There, `make test` tests the worktree's code, but the site runs the main checkout's. Don't run `make up` in the worktree: `make test` can't find its files then. To try the change on the site, commit it, run `git checkout --detach <branch>` in the main checkout, and build there. If the main checkout has uncommitted changes, ask the contributor first. When you're done, switch it back to the branch it was on and build again.
 
 If the contributor asks for help testing, set up the site for them, then give them the steps to check the change, and to reproduce the bug if there is one.
 
