@@ -449,6 +449,36 @@ class Contact_Abilities_Test extends JPCRM_Base_Integration_TestCase {
 	}
 
 	/**
+	 * A company added with a contact gets the next company number.
+	 *
+	 * @return void
+	 */
+	public function test_create_numbers_the_added_company() {
+		global $zbs, $zbsCompanyFields; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
+
+		// phpcs:disable WordPress.NamingConventions.ValidVariableName
+		$this->register_custom_field( 'company-number', 'autonumber', 'Company number', array( 'companies' => ZBS_TYPE_COMPANY ) );
+		$field = array( 'autonumber', 'Company number', 'CO-#101#', 'company-number' );
+		$zbs->DAL->updateActiveCustomFields(
+			array(
+				'objtypeid' => ZBS_TYPE_COMPANY,
+				'fields'    => array( 'company-number' => $field ),
+			)
+		);
+		$zbsCompanyFields['company-number'][2] = $field[2];
+
+		$result = $this->run_ability(
+			'create-contact',
+			array(
+				'first_name' => 'Maria',
+				'company'    => 'Acme',
+			)
+		);
+		$this->assertSame( 'CO-101', $zbs->DAL->companies->getCompany( $result['company']['id'] )['company-number'] );
+		// phpcs:enable WordPress.NamingConventions.ValidVariableName
+	}
+
+	/**
 	 * Input that create-contact refuses, and the error code.
 	 *
 	 * @return array
@@ -478,6 +508,13 @@ class Contact_Abilities_Test extends JPCRM_Base_Integration_TestCase {
 					'status'     => 'Nope',
 				),
 				'jetpack_crm_invalid_status',
+			),
+			'unlisted country'   => array(
+				array(
+					'first_name' => 'Eve',
+					'country'    => 'UK',
+				),
+				'jetpack_crm_invalid_country',
 			),
 		);
 	}
@@ -548,6 +585,26 @@ class Contact_Abilities_Test extends JPCRM_Base_Integration_TestCase {
 		$this->assertSame( $expected, $this->read_contact( $id ) );
 		$this->assertEqualsCanonicalizing( array( 'status', 'work_phone' ), $result['changed'] );
 		$this->assertSame( array( $id ), $this->list_ids( array( 'search' => 'Acme' ) ) );
+	}
+
+	/**
+	 * A country can be sent by name or code, in any case, or cleared.
+	 *
+	 * @return void
+	 */
+	public function test_update_accepts_a_listed_or_empty_country() {
+		$id = $this->add_contact();
+
+		foreach ( array( 'united kingdom', 'gb', '' ) as $country ) {
+			$result = $this->run_ability(
+				'update-contact',
+				array(
+					'id'      => $id,
+					'country' => $country,
+				)
+			);
+			$this->assertSame( $country, $result['contact']['country'] );
+		}
 	}
 
 	/**

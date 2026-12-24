@@ -97,6 +97,8 @@ class Contact_Abilities extends Registrar {
 			'description' => 'One of the site\'s contact statuses, such as Lead or Customer. An unknown status returns an error that lists them.',
 		);
 
+		$field_inputs['country']['description'] = 'Full English name or two-letter ISO code, such as United Kingdom or GB.';
+
 		return array(
 			'jetpack-crm/list-contacts'  => array(
 				'label'               => __( 'List contacts', 'zero-bs-crm' ),
@@ -146,7 +148,7 @@ class Contact_Abilities extends Registrar {
 			),
 			'jetpack-crm/create-contact' => array(
 				'label'               => __( 'Create a contact', 'zero-bs-crm' ),
-				'description'         => 'Add one contact to Jetpack CRM. Needs a name or an email. If a contact already uses the email, nothing is saved and the error gives that contact\'s ID, so ask the user whether to change that contact with jetpack-crm/update-contact. Without `status`, the site\'s default status applies. A new contact can start the site\'s CRM automations.',
+				'description'         => 'Add one contact to Jetpack CRM. Needs a name or an email. If a contact already uses the email, nothing is saved and the error gives that contact\'s ID, so ask the user whether to change that contact with jetpack-crm/update-contact. Without `status`, the site\'s default status applies. A new contact can start the site\'s CRM automations, and some sites also email them a Client Portal login.',
 				'input_schema'        => array(
 					'type'                 => 'object',
 					'properties'           => $field_inputs + array(
@@ -182,7 +184,7 @@ class Contact_Abilities extends Registrar {
 			),
 			'jetpack-crm/update-contact' => array(
 				'label'               => __( 'Update a contact', 'zero-bs-crm' ),
-				'description'         => 'Change one Jetpack CRM contact\'s name, email, status, phones or address. Only the fields sent change, and an empty string clears a field. The old values are not kept. A new email also moves access to the contact\'s Client Portal, with their invoices and quotes, to whoever has that email, so check it with the user. A change can start the site\'s CRM automations. Find the ID with jetpack-crm/list-contacts.',
+				'description'         => 'Change one Jetpack CRM contact\'s name, email, status, phones or address. Only the fields sent change, and an empty string clears a field. The old values are not kept. A new email also moves access to the contact\'s Client Portal, with their invoices and quotes, to whoever has that email, so check it with the user. A change can start the site\'s CRM automations, and on some sites a new status emails the contact a Client Portal login. Find the ID with jetpack-crm/list-contacts.',
 				'input_schema'        => array(
 					'type'                 => 'object',
 					'required'             => array( 'id' ),
@@ -371,7 +373,7 @@ class Contact_Abilities extends Registrar {
 			$fields['companies'] = array( $company['id'] );
 		}
 
-		$fields += self::next_autonumbers();
+		$fields += self::next_autonumbers( ZBS_TYPE_CONTACT );
 
 		$added_before = did_action( 'jpcrm_contact_created' );
 		$id           = self::contacts()->addUpdateContact(
@@ -600,6 +602,17 @@ class Contact_Abilities extends Registrar {
 			}
 		}
 
+		// The edit screen can't show a country that isn't on the CRM's list, and clears it on the next save.
+		$country   = strtolower( $fields['country'] ?? '' );
+		$countries = zeroBSCRM_loadCountryList();
+		if ( '' !== $country && ! in_array( $country, array_map( 'strtolower', array_merge( array_keys( $countries ), $countries ) ), true ) ) {
+			return new WP_Error(
+				'jetpack_crm_invalid_country',
+				__( 'Unknown country. Use its full English name or two-letter ISO code, such as United Kingdom or GB.', 'zero-bs-crm' ),
+				array( 'status' => 400 )
+			);
+		}
+
 		$email = $fields['email'] ?? '';
 		if ( '' === $email ) {
 			return $fields;
@@ -654,21 +667,22 @@ class Contact_Abilities extends Registrar {
 	/**
 	 * Get the next number for each of the site's autonumber fields. The CRM does not add them when it saves.
 	 *
+	 * @param int $type Object type, such as ZBS_TYPE_CONTACT.
 	 * @return array Values by custom field name.
 	 */
-	private static function next_autonumbers(): array {
+	private static function next_autonumbers( int $type ): array {
 		global $zbs;
 
-		// The CRM keeps the counter in these settings, so a cached copy would give two contacts the same number.
+		// The CRM keeps the counter in these settings, so a cached copy would give two records the same number.
 		$custom_fields = $zbs->DAL->getActiveCustomFields( // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
 			array(
-				'objtypeid'     => ZBS_TYPE_CONTACT,
+				'objtypeid'     => $type,
 				'accept_cached' => false,
 			)
 		);
 		$autonumbers   = wp_list_filter( (array) $custom_fields, array( 'autonumber' ) );
 
-		return $autonumbers ? array_intersect_key( zeroBS_buildContactMeta( array(), array(), '', '', false, true ), $autonumbers ) : array();
+		return $autonumbers ? array_intersect_key( zeroBS_buildObjArr( array(), array(), '', '', false, $type, true ), $autonumbers ) : array();
 	}
 
 	/**
@@ -747,7 +761,7 @@ class Contact_Abilities extends Registrar {
 			)
 		);
 		$created = ! is_array( $company );
-		$id      = (int) ( $created ? $companies->addUpdateCompany( array( 'data' => array( 'name' => $name ) ) ) : $company['id'] );
+		$id      = (int) ( $created ? $companies->addUpdateCompany( array( 'data' => array( 'name' => $name ) + self::next_autonumbers( ZBS_TYPE_COMPANY ) ) ) : $company['id'] );
 		if ( $id < 1 ) {
 			return self::save_failed_error();
 		}
