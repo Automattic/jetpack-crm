@@ -72,14 +72,29 @@ done <<< "${files}"
 # "linted nothing" -- the ambiguity this script exists to remove.
 echo "Linting ${#file_list[@]} changed PHP file(s)..."
 
+# One file per process, as many at a time as there are CPUs. phpcs-changed runs
+# phpcs twice for each file, one after the other, so a change to a dozen files
+# spent most of its time waiting. Each file's report is printed in one go, so
+# reports don't mix, but they can come out in any order.
+#
+# xargs exits non-zero if any of the runs did, so one bad file still fails the
+# lint.
+#
 # display_errors=stderr for the same reason scripts/phpcs.sh sets it. Nothing
 # parses this process's stdout, so this one is only about legibility: a
 # deprecation printed into the middle of a report is noise you have to read
 # past to find the violations.
-exec php \
+jobs="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"
+
+# shellcheck disable=SC2016 # The inner bash expands these.
+printf '%s\0' "${file_list[@]}" | xargs -0 -n 1 -P "${jobs}" bash -c '
+	status=0
+	report="$("${@}")" || status=$?
+	[ -z "${report}" ] || printf "%s\n" "${report}"
+	exit "${status}"
+' _ php \
 	-d display_errors=stderr \
 	-d auto_prepend_file="${repo_root}/tests/suppress_php84_deprecations.php" \
 	"${repo_root}/vendor/bin/phpcs-changed" \
 	-s --git "${changed_args[@]}" \
-	--phpcs-path "${repo_root}/scripts/phpcs.sh" \
-	"${file_list[@]}"
+	--phpcs-path "${repo_root}/scripts/phpcs.sh"
