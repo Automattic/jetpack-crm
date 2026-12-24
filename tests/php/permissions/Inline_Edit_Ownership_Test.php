@@ -68,7 +68,7 @@ class Inline_Edit_Ownership_Test extends WP_Ajax_UnitTestCase {
 		$zbs->settings->update( 'perusercustomers', 0 );
 		$zbs->settings->update( 'usercangiveownership', 0 );
 
-		zeroBSCRM_database_reset( false );
+		JPCRM_Test_Database::reset();
 
 		// Signing a user in memoises these for the rest of the request. Clear
 		// them so nothing is left behind for whatever suite runs next.

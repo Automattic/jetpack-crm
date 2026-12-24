@@ -125,6 +125,7 @@ require $test_root . '/includes/bootstrap.php';
 /**
  * Make Jetpack CRM test case available for all tests.
  */
+require_once JETPACK_CRM_TESTS_ROOT . '/class-jpcrm-test-database.php';
 require_once JETPACK_CRM_TESTS_ROOT . '/class-jpcrm-base-testcase.php';
 require_once JETPACK_CRM_TESTS_ROOT . '/class-jpcrm-base-integration-testcase.php';
 require_once JETPACK_CRM_TESTS_ROOT . '/trait-jpcrm-lead-capture-form.php';
@@ -133,3 +134,6 @@ require_once JETPACK_CRM_TESTS_ROOT . '/trait-jpcrm-lead-capture-form.php';
  * Load all feature flags, so they will be testable.
  */
 add_filter( 'jetpack_crm_feature_flag_api_v4', '__return_true' );
+
+// Note which CRM tables the tests write to, so that only those are reset.
+\Automattic\Jetpack\CRM\Tests\JPCRM_Test_Database::watch();
