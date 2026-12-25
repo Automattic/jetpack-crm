@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "a695bec1f938de331719637d22ce9970",
+    "content-hash": "4b0481887ae33282970cc3c33dfc4abc",
     "packages": [
         {
             "name": "automattic/jetpack-assets",
@@ -294,6 +294,60 @@
                 "source": "https://github.com/Automattic/jetpack-status/tree/v6.1.9"
             },
             "time": "2026-07-09T11:06:05+00:00"
+        },
+        {
+            "name": "automattic/jetpack-wp-abilities",
+            "version": "v0.3.2",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/Automattic/jetpack-wp-abilities.git",
+                "reference": "c0777bef36c513fbf3877bec1b763aae272c9ee4"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/Automattic/jetpack-wp-abilities/zipball/c0777bef36c513fbf3877bec1b763aae272c9ee4",
+                "reference": "c0777bef36c513fbf3877bec1b763aae272c9ee4",
+                "shasum": ""
+            },
+            "require": {
+                "php": ">=7.4"
+            },
+            "require-dev": {
+                "automattic/phpunit-select-config": "^1.0.12",
+                "brain/monkey": "^2.6.2",
+                "yoast/phpunit-polyfills": "^4.0.0"
+            },
+            "suggest": {
+                "automattic/jetpack-autoloader": "Allow for better interoperability with other plugins that use this package."
+            },
+            "type": "jetpack-library",
+            "extra": {
+                "textdomain": "jetpack-wp-abilities",
+                "mirror-repo": "Automattic/jetpack-wp-abilities",
+                "branch-alias": {
+                    "dev-trunk": "0.3.x-dev"
+                },
+                "changelogger": {
+                    "link-template": "https://github.com/automattic/jetpack-wp-abilities/compare/v${old}...v${new}"
+                },
+                "version-constants": {
+                    "::PACKAGE_VERSION": "src/class-registrar.php"
+                }
+            },
+            "autoload": {
+                "classmap": [
+                    "src/"
+                ]
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "GPL-2.0-or-later"
+            ],
+            "description": "Shared utilities for registering abilities with the WordPress Abilities API from Jetpack packages and plugins.",
+            "support": {
+                "source": "https://github.com/Automattic/jetpack-wp-abilities/tree/v0.3.2"
+            },
+            "time": "2026-12-04T15:41:14+00:00"
         },
         {
             "name": "automattic/woocommerce",

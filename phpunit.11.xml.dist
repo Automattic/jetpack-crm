@@ -19,6 +19,9 @@
 	failOnWarning="true"
 >
 	<testsuites>
+		<testsuite name="abilities">
+			<directory suffix="Test.php">tests/php/abilities</directory>
+		</testsuite>
 		<testsuite name="rest-api">
 			<directory suffix="Test.php">tests/php/rest-api</directory>
 		</testsuite>
