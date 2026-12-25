@@ -669,7 +669,21 @@ class zbsDAL_transactions extends zbsDAL_ObjectLayer {
 		}
 
 		/**
-		 *  Returns transaction summed by field between passed timestamps
+		 * Returns transaction totals grouped by month between passed timestamps.
+		 *
+		 * The window filters the transaction date (`zbst_date`), not the date
+		 * paid (`zbst_date_paid`) -- unlike the `paidAfter`/`paidBefore` args
+		 * of getTransactions(), which filter `zbst_date_paid`. The lower bound
+		 * is inclusive, so a transaction stamped exactly at midnight on the
+		 * first day of the window is included in that month's total.
+		 *
+		 * @param array $args {
+		 *     @type int $dateAfter  Inclusive lower bound (Unix timestamp) on the transaction date.
+		 *     @type int $dateBefore Exclusive upper bound (Unix timestamp) on the transaction date.
+		 *     @type int $paidAfter  Legacy alias of $dateAfter, kept for existing callers.
+		 *     @type int $paidBefore Legacy alias of $dateBefore, kept for existing callers.
+		 * }
+		 * @return array Rows with total, month and year, oldest first.
 		 */
 		public function getTransactionTotalByMonth( $args = array() ) {
 
@@ -678,8 +692,8 @@ class zbsDAL_transactions extends zbsDAL_ObjectLayer {
 			// ============ LOAD ARGS =============
 			$defaultArgs = array(
 
-				'paidAfter'  => strtotime( '12 month ago' ),
-				'paidBefore' => time(),
+				'dateAfter'  => strtotime( '12 month ago' ),
+				'dateBefore' => time(),
 
 			);
 			foreach ( $defaultArgs as $argK => $argV ) {
@@ -698,12 +712,24 @@ class zbsDAL_transactions extends zbsDAL_ObjectLayer {
 			}
 			// =========== / LOAD ARGS =============
 
+			// Legacy aliases: these args were named paidAfter/paidBefore even
+			// though they filter the transaction date, not the date paid. Accept
+			// the old names so existing callers keep working; the new names win.
+			if ( is_array( $args ) ) {
+				if ( ! isset( $args['dateAfter'] ) && isset( $args['paidAfter'] ) ) {
+					$dateAfter = $args['paidAfter'];
+				}
+				if ( ! isset( $args['dateBefore'] ) && isset( $args['paidBefore'] ) ) {
+					$dateBefore = $args['paidBefore'];
+				}
+			}
+
 			$column_prefix = 'zbst_';
 
 			// only include transactions with statuses which should be included in total value:
 			$transStatusQueryAdd = $this->getTransactionStatusesToIncludeQuery();
 
-			$sql = $wpdb->prepare( 'SELECT SUM(' . $column_prefix . 'total) as total, MONTH(FROM_UNIXTIME(' . $column_prefix . 'date)) as month, YEAR(FROM_UNIXTIME(' . $column_prefix . 'date)) as year FROM ' . $ZBSCRM_t['transactions'] . ' WHERE ' . $column_prefix . 'date > %d AND ' . $column_prefix . 'date < %d' . $transStatusQueryAdd . ' GROUP BY month, year ORDER BY year, month', $paidAfter, $paidBefore );
+			$sql = $wpdb->prepare( 'SELECT SUM(' . $column_prefix . 'total) as total, MONTH(FROM_UNIXTIME(' . $column_prefix . 'date)) as month, YEAR(FROM_UNIXTIME(' . $column_prefix . 'date)) as year FROM ' . $ZBSCRM_t['transactions'] . ' WHERE ' . $column_prefix . 'date >= %d AND ' . $column_prefix . 'date < %d' . $transStatusQueryAdd . ' GROUP BY month, year ORDER BY year, month', $dateAfter, $dateBefore );
 			$res = $wpdb->get_results( $sql, ARRAY_A );
 
 			return $res;

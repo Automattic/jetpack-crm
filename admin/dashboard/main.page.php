@@ -95,8 +95,8 @@ function jpcrm_render_dashboard_page() {
 	}
 
 	$args = array(
-		'paidAfter'  => $window_start,
-		'paidBefore' => time(),
+		'dateAfter'  => $window_start,
+		'dateBefore' => time(),
 	);
 
 	$recent_transactions = $zbs->DAL->transactions->getTransactionTotalByMonth( $args ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
