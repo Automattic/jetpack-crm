@@ -823,7 +823,7 @@ function zeroBSCRM_do_meta_box_html( $box, $page, $hidden, $object, $minimised, 
 				$capVStr = $capVal;
 			}
 
-			$dataAttrStr .= 'data-' . str_replace( '_', '-', $capKey ) . '="' . $capVStr . '"';
+			$dataAttrStr .= 'data-' . esc_attr( str_replace( '_', '-', $capKey ) ) . '="' . esc_attr( $capVStr ) . '"';
 		}
 	}
 
@@ -847,7 +847,7 @@ function zeroBSCRM_do_meta_box_html( $box, $page, $hidden, $object, $minimised, 
 		if ( $isActiveTab ) {
 			$classes .= ' active';
 		}
-		$extraAttrs .= ' data-tab="' . $box['id'] . '"';
+		$extraAttrs .= ' data-tab="' . esc_attr( $box['id'] ) . '"';
 
 		// always
 		$canMinimise = false;
