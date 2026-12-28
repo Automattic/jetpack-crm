@@ -823,7 +823,7 @@ function zeroBSCRM_do_meta_box_html( $box, $page, $hidden, $object, $minimised, 
 				$capVStr = $capVal;
 			}
 
-			$dataAttrStr .= 'data-' . str_replace( '_', '-', $capKey ) . '="' . $capVStr . '"';
+			$dataAttrStr .= 'data-' . esc_attr( str_replace( '_', '-', $capKey ) ) . '="' . esc_attr( $capVStr ) . '"';
 		}
 	}
 
@@ -847,7 +847,7 @@ function zeroBSCRM_do_meta_box_html( $box, $page, $hidden, $object, $minimised, 
 		if ( $isActiveTab ) {
 			$classes .= ' active';
 		}
-		$extraAttrs .= ' data-tab="' . $box['id'] . '"';
+		$extraAttrs .= ' data-tab="' . esc_attr( $box['id'] ) . '"';
 
 		// always
 		$canMinimise = false;
@@ -855,7 +855,7 @@ function zeroBSCRM_do_meta_box_html( $box, $page, $hidden, $object, $minimised, 
 		$htmlClasses = '';
 	}
 
-		echo '<div class="' . esc_attr( $classes ) . '" id="' . esc_attr( $box['id'] ) . '" ' . esc_attr( $extraAttrs . $dataAttrStr ) . '>';
+		echo '<div class="' . esc_attr( $classes ) . '" id="' . esc_attr( $box['id'] ) . '" ' . $extraAttrs . $dataAttrStr . '>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Attribute names and values are escaped individually above.
 
 			// hide/minimise option
 			$hideMinimiseMenu = '';
