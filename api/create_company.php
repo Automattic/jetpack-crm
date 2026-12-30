@@ -212,7 +212,7 @@ if (
 		}
 
 		// return
-		wp_send_json( $return_params, 200, JSON_UNESCAPED_SLASHES );
+		wp_send_json( jpcrm_api_create_response( 'company', $new_company_id, $return_params ), 200, JSON_UNESCAPED_SLASHES );
 
 	} else {
 
