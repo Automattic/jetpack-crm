@@ -421,3 +421,100 @@ function jpcrm_api_replace_hyphens_in_json_keys_with_underscores( $input_array )
 	}
 	return $new_array;
 }
+
+
+/**
+ * Whether a legacy API create request asked for the persisted record.
+ *
+ * Opt-in via `return=record` so existing clients keep receiving the
+ * legacy echo of their request payload.
+ *
+ * @return bool
+ */
+function jpcrm_api_return_record_requested() {
+	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- API key auth, no nonce.
+	return isset( $_GET['return'] ) && 'record' === sanitize_text_field( wp_unslash( $_GET['return'] ) );
+	// phpcs:enable WordPress.Security.NonceVerification.Recommended
+}
+
+/**
+ * Build a legacy API create response.
+ *
+ * Without `return=record`, returns the legacy payload unchanged. With it,
+ * re-reads the persisted record through the DAL (the same getters the
+ * read endpoints use) so server-side normalization, defaults, and
+ * pre-existing values are visible to the caller. If the record cannot
+ * be re-read, falls back to the legacy payload rather than failing a
+ * write that already succeeded.
+ *
+ * @param string $object_type One of 'contact', 'company', 'transaction', 'event'.
+ * @param int    $record_id   Resolved ID of the persisted record.
+ * @param array  $legacy      Legacy echo response.
+ * @return array
+ */
+function jpcrm_api_create_response( $object_type, $record_id, $legacy ) {
+	if ( ! jpcrm_api_return_record_requested() ) {
+		return $legacy;
+	}
+
+	global $zbs;
+	$record_id = (int) $record_id;
+	if ( $record_id <= 0 ) {
+		return $legacy;
+	}
+
+	$types       = array( 'contact' => ZBS_TYPE_CONTACT, 'company' => ZBS_TYPE_COMPANY, 'transaction' => ZBS_TYPE_TRANSACTION, 'event' => ZBS_TYPE_TASK ); $ignoreowner = isset( $types[ $object_type ] ) ? zeroBSCRM_DAL2_ignoreOwnership( $types[ $object_type ] ) : true; $record = null; 	$ignoreowner = isset( $types[ $object_type ] ) ? zeroBSCRM_DAL2_ignoreOwnership( $types[ $object_type ] ) : true; 	$record      = null;
+	switch ( $object_type ) {
+		case 'contact':
+			$record = $zbs->DAL->contacts->getContact(
+				$record_id,
+				array(
+					'withCustomFields' => true,
+					'withTags'         => true,
+					'withOwner'        => true,
+					'ignoreowner'      => $ignoreowner,
+				)
+			);
+			break;
+		case 'company':
+			$record = $zbs->DAL->companies->getCompany(
+				$record_id,
+				array(
+					'withCustomFields' => true,
+					'withTags'         => true,
+					'withOwner'        => true,
+					'ignoreowner'      => $ignoreowner,
+				)
+			);
+			break;
+		case 'transaction':
+			$record = $zbs->DAL->transactions->getTransaction(
+				$record_id,
+				array(
+					'withCustomFields' => true,
+					'withTags'         => true,
+					'withOwner'        => true,
+					'ignoreowner'      => $ignoreowner,
+				)
+			);
+			break;
+		case 'event':
+			$record = $zbs->DAL->events->getEvent(
+				$record_id,
+				array(
+					'withCustomFields' => true,
+					'withTags'         => true,
+					'withOwner'        => true,
+					'ignoreowner'      => $ignoreowner,
+				)
+			);
+			break;
+	}
+
+	if ( ! is_array( $record ) || empty( $record ) ) {
+		return $legacy;
+	}
+
+	return $record;
+}
+

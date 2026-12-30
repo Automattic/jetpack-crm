@@ -249,7 +249,7 @@ if (
 	// } are we assigning to a user?
 	if ( ! empty( $assign ) && $assign > -1 ) {
 		// set owner
-		zeroBS_setOwner( $new_contact, $assign, ZBS_TYPE_CONTACT );
+		zeroBS_setOwner( $exists > 0 ? $exists : $new_contact, $assign, ZBS_TYPE_CONTACT );
 	}
 
 	// thorough much? lol.
@@ -261,11 +261,11 @@ if (
 
 		// add id if new
 		if ( $new_contact > 0 ) {
-			$return_params['id'] = $new_contact;
+			$return_params['id'] = $exists > 0 ? $exists : $new_contact;
 		}
 
 		// return
-		wp_send_json( $return_params, 200, JSON_UNESCAPED_SLASHES );
+		wp_send_json( jpcrm_api_create_response( 'contact', $exists > 0 ? $exists : $new_contact, $return_params ), 200, JSON_UNESCAPED_SLASHES );
 
 	} else {
 

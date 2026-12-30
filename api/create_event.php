@@ -119,7 +119,7 @@ if ( ! empty( $task_result ) && $task_result !== -1 ) {
 	}
 
 	// return
-	wp_send_json( $return_params, 200, JSON_UNESCAPED_SLASHES );
+	wp_send_json( jpcrm_api_create_response( 'event', $task_id > 0 ? $task_id : $task_result, $return_params ), 200, JSON_UNESCAPED_SLASHES );
 
 } else {
 
