@@ -231,7 +231,7 @@ if ( ! empty( $orderid ) ) {
 		}
 
 		// return
-		wp_send_json( $return_params, 200, JSON_UNESCAPED_SLASHES );
+		wp_send_json( jpcrm_api_create_response( 'transaction', $trans, $return_params ), 200, JSON_UNESCAPED_SLASHES );
 
 	} else {
 
