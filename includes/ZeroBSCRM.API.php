@@ -463,7 +463,7 @@ function jpcrm_api_create_response( $object_type, $record_id, $legacy ) {
 		return $legacy;
 	}
 
-	$record = null;
+	$types       = array( 'contact' => ZBS_TYPE_CONTACT, 'company' => ZBS_TYPE_COMPANY, 'transaction' => ZBS_TYPE_TRANSACTION, 'event' => ZBS_TYPE_TASK ); 	$ignoreowner = isset( $types[ $object_type ] ) ? zeroBSCRM_DAL2_ignoreOwnership( $types[ $object_type ] ) : true; 	$record      = null;
 	switch ( $object_type ) {
 		case 'contact':
 			$record = $zbs->DAL->contacts->getContact(
@@ -472,7 +472,7 @@ function jpcrm_api_create_response( $object_type, $record_id, $legacy ) {
 					'withCustomFields' => true,
 					'withTags'         => true,
 					'withOwner'        => true,
-					'ignoreowner'      => true,
+					'ignoreowner'      => $ignoreowner,
 				)
 			);
 			break;
@@ -483,7 +483,7 @@ function jpcrm_api_create_response( $object_type, $record_id, $legacy ) {
 					'withCustomFields' => true,
 					'withTags'         => true,
 					'withOwner'        => true,
-					'ignoreowner'      => true,
+					'ignoreowner'      => $ignoreowner,
 				)
 			);
 			break;
@@ -494,7 +494,7 @@ function jpcrm_api_create_response( $object_type, $record_id, $legacy ) {
 					'withCustomFields' => true,
 					'withTags'         => true,
 					'withOwner'        => true,
-					'ignoreowner'      => true,
+					'ignoreowner'      => $ignoreowner,
 				)
 			);
 			break;
@@ -505,7 +505,7 @@ function jpcrm_api_create_response( $object_type, $record_id, $legacy ) {
 					'withCustomFields' => true,
 					'withTags'         => true,
 					'withOwner'        => true,
-					'ignoreowner'      => true,
+					'ignoreowner'      => $ignoreowner,
 				)
 			);
 			break;
